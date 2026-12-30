@@ -98,12 +98,13 @@ impl Chosen {
     }
 }
 
-/// What VKD3D-Proton is told besides on an RX 400 or 500 card: no more than the card's own feature level, no ray tracing, errors in its log, and
-/// three Vulkan extensions left alone that such cards are reported to fail with. It reads each of these (looked up in its source); none is tried on
-/// such a card. `set`: what the player says already, which stays.
+/// What VKD3D-Proton is told besides on an RX 400 or 500 card: no ray tracing, errors in its log, and three Vulkan extensions left alone that a
+/// research note names as trouble on such cards (the layer does not require them; leaving them out may cost speed). None of this is tried on such a
+/// card. `set`: what the player says already, which stays.
+///
+/// Not here: `VKD3D_FEATURE_LEVEL`. In the layer's source (`d3d12_device_caps_override`) it only raises what the card is said to do.
 pub(crate) fn for_polaris(set: impl Fn(&str) -> bool) -> Vec<(&'static str, &'static str)> {
     [
-        ("VKD3D_FEATURE_LEVEL", "12_1"),
         ("VKD3D_CONFIG", "nodxr"),
         ("VKD3D_DEBUG", "err"),
         ("VKD3D_DISABLE_EXTENSIONS", "VK_EXT_mutable_descriptor_type,VK_VALVE_mutable_descriptor_type,VK_EXT_shader_module_identifier"),
@@ -311,7 +312,7 @@ mod tests {
 
     #[test]
     fn what_the_player_says_of_vkd3d_stays() {
-        assert_eq!(for_polaris(|_| false).len(), 4);
+        assert_eq!(for_polaris(|_| false).len(), 3);
         assert!(for_polaris(|name| name == "VKD3D_CONFIG").iter().all(|(name, _)| *name != "VKD3D_CONFIG"));
     }
 
