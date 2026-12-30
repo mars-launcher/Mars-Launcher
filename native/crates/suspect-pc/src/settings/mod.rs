@@ -678,6 +678,13 @@ fn at_distance(key: &str, own: f64, scale: f64) -> Option<f64> {
     })
 }
 
+/// What a field becomes: `set` is what the player gave this one option, `own` the engine's value. None: it stays as it is.
+///
+/// How far things are drawn scales what was set by hand as well: a row at 1, as the menu writes it, had made the draw distance do nothing.
+pub(crate) fn becomes(key: &str, set: Option<f64>, own: f64, scale: Option<f64>) -> Option<f64> {
+    scale.and_then(|scale| at_distance(key, set.unwrap_or(own), scale)).or(set)
+}
+
 /// The engine is about to make these settings current: the player's go in. What there is to say, the first time.
 ///
 /// # Safety
@@ -691,7 +698,7 @@ unsafe fn applying(s: &mut State, block: Block) -> Option<String> {
         for o in &mut s.opts {
             let Some(was) = block.has(o.def.target) else { continue };
             let own = *o.own.get_or_insert(was);
-            let now = o.value().or_else(|| at_distance(o.def.key, own, scale?));
+            let now = becomes(o.def.key, o.value(), own, scale);
             if let Some(v) = now {
                 block.takes(o.def.target, v);
                 ours.push(format!("{} = {} (it had {})", o.def.key, o.text(v), o.text(was)));
@@ -842,7 +849,7 @@ unsafe fn changing(s: &mut State, block: Block) -> String {
     for o in &s.opts {
         let key = o.def.key;
         let Some(own) = o.own.filter(|_| changed.contains(&key) || (farther && BY_DISTANCE.contains(&key))) else { continue };
-        let v = o.value().or_else(|| at_distance(key, own, scale?)).unwrap_or(own);
+        let v = becomes(key, o.value(), own, scale).unwrap_or(own);
         // SAFETY: by contract.
         unsafe { block.takes(o.def.target, v) };
         if key == "object_detail_distance" {
@@ -1028,6 +1035,21 @@ mod tests {
         for (key, text, want) in all {
             assert_eq!(meant(setting(key), text), want, "{key}={text}");
         }
+    }
+
+    /// A row set to 1, as the menu writes it, is no reason for the draw distance to do nothing.
+    #[test]
+    fn the_draw_distance_scales_what_was_set_by_hand_too() {
+        assert_eq!(becomes("object_detail_distance", Some(1.0), 1.0, Some(0.8)), Some(0.8));
+        assert_eq!(becomes("object_detail_distance", Some(1.5), 1.0, Some(0.5)), Some(0.75));
+        assert_eq!(becomes("grass_lod", Some(0.25), 1.0, Some(0.2)), Some(0.1), "no nearer than that");
+        assert_eq!(becomes("small_cull_threshold", Some(2.0), 1.0, Some(0.8)), Some(2.5));
+        // Without the one or the other, and what it does not concern.
+        assert_eq!(becomes("object_detail_distance", None, 1.0, Some(0.8)), Some(0.8));
+        assert_eq!(becomes("object_detail_distance", Some(1.5), 1.0, None), Some(1.5));
+        assert_eq!(becomes("small_cull_threshold", Some(2.0), 1.0, Some(1.5)), Some(2.0));
+        assert_eq!(becomes("water_quality", Some(2.0), 1.0, Some(0.5)), Some(2.0));
+        assert_eq!(becomes("object_detail_distance", None, 1.0, None), None);
     }
 
     /// Else a card that has such memory by NVIDIA's driver alone is refused where the pipelines are made, and every one is made in the game.

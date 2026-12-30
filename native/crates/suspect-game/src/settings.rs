@@ -110,7 +110,7 @@ pub enum Target {
     /// HDR10 output (`suspect_gpu::hdr::ask_hdr`): 0 off (SDR), 1 on (HDR10).
     Hdr,
     /// Composite draw distance scale (`object_detail_distance`, `grass_lod`, and inverse
-    /// `small_cull_threshold` for `< 100%`) applied dynamically to un-overridden fields.
+    /// `small_cull_threshold` for `< 100%`) applied dynamically, to what a field was set to as well.
     DrawScale,
     /// Live ambient & scenario pedestrian crowd density multiplier (`suspect_hle::population`).
     CrowdDensity,

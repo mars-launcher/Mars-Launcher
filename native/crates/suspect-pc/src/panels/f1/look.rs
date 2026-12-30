@@ -3951,11 +3951,12 @@ struct Now {
 
 impl Now {
     fn of(s: &State) -> Now {
-        // The row's own value, or else that of the one for all distances; the game's own where neither is set.
+        // The row's own value (the game's where it is not set), times that of the one for all distances.
         let of = |key: &str| s.opts.iter().find(|o| o.def.key == key);
         let set = |o: &super::Opt| o.env.as_ref().map(|e| e.1).or_else(|| o.running.map(|i| o.def.choices[i].value));
         let own = of("object_detail_distance");
-        let scale = own.and_then(set).or_else(|| of("draw_distance").and_then(set)).or_else(|| own?.title);
+        let all = of("draw_distance").and_then(set);
+        let scale = own.and_then(|o| crate::settings::becomes(o.def.key, set(o), o.title.unwrap_or(1.0), all).or(o.title));
         let distance = scale.map(|scale| format!("{:.0}%", 100.0 * scale));
         Now {
             draws: figures::draws_of_a_frame(),

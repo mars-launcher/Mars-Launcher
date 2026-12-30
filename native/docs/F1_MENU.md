@@ -695,6 +695,6 @@ From `render/figures.rs`, read again once a second while the menu is open. A lin
 | Draw calls | the draws of a frame, the mean over the frames since it was read last (ten at least) |
 | Ares | milliseconds on the card for a frame, by the card's own clock before and behind its passes (a slow mean, answers of sixteen frames ago); "Off" where it lights nothing |
 | Textures | the engine's own textures of the room they may take; yellow once that is full |
-| Object distance | that row's value, else the draw distance's |
+| Object distance | that row's value (the game's own where it is not set), times the draw distance |
 | Picture | waits for the screen or not, and, once DXGI has said it, whether the picture goes to the screen direct or by way of Windows' desktop |
 | Warm-up | how long the pipelines made ahead at the start took, and whether they came from disk: "cached" from 95 % on, "partly cached" from 25 % on, else "compiled" |

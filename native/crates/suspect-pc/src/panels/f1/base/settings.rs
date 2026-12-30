@@ -263,7 +263,7 @@ const DRAW_DISTANCE: &[Choice] = &[
 
 /// The options the draw distance scales together: how far objects and grass
 /// keep their detail, and the size under which small objects are not drawn.
-/// One of them set in the file (or its variable) keeps its own value.
+/// One of them set in the file (or its variable) is scaled too.
 pub const DRAW_DISTANCE_KEYS: [&str; 3] = ["object_detail_distance", "grass_lod", "small_cull_threshold"];
 
 /// The value option `key` takes at draw distance `scale` from the title's
@@ -677,7 +677,7 @@ const SUSPECTS: &[Setting] = &[
         key: "draw_distance",
         page: Page::Picture,
         label: "Draw distance",
-        about: "How far objects and grass keep their detail, as a share of the title's own (20% to 150%); below 100% small objects also stop being drawn sooner, which takes load off the CPU. Scales object detail distance, grass detail distance and small object cull size together; one of those set by hand keeps its own value.",
+        about: "How far objects and grass keep their detail, as a share of the title's own (20% to 150%); below 100% small objects also stop being drawn sooner, which takes load off the CPU. Scales object detail distance, grass detail distance and small object cull size together, on top of what those rows are set to.",
         target: Target::DrawDistance,
         choices: DRAW_DISTANCE,
         when: When::Now,
