@@ -2,7 +2,7 @@
 
 An index of what is where. Search this file for a topic word, then open the path: the file or folder itself is the source of truth, and this map only points at it. Each line is a path, what it holds, and the topics to search for.
 
-A PR that adds, moves or removes a crate, app, tool, top-level doc or `docs/` page updates this map in the same PR. `crates/darner-core/tests/repo_map.rs` checks it.
+A PR that adds, moves or removes a crate, app, tool, top-level doc or `docs/` page updates this map in the same PR. `crates/suspect-core/tests/repo_map.rs` checks it.
 
 ## Rules and status
 
@@ -24,22 +24,22 @@ A PR that adds, moves or removes a crate, app, tool, top-level doc or `docs/` pa
 
 ## Code
 
-- `apps/darner/`: the `darner` command and app. Topics: commands, start, launcher (Mars page and window), Vulkan and WARP modes, preload, F1 rows, profiles, mods, translate, zip-logs, play log, update check, SDK downloads.
-- `crates/darner-archive/`: every shader of the title out of the player's own game files. Topics: shader archive, shader containers.
-- `crates/darner-core/`: shared plumbing. Topics: config, user folders, cache folders, source-tree guard, logging, switches, switch registry, locales loading, supersampling, run info.
-- `crates/darner-coop/`: F1 > Online's multiplayer, Menyoo DX12's co-op engine. Topics: online, co-op, sessions, players, chat.
-- `crates/darner-formats/`: console data formats. Topics: texture layouts, tiling, compressed textures, audio codecs.
-- `crates/darner-game/`: title-specific code. Topics: containers, build identities, hooks, signatures, title settings, button prompts.
-- `crates/darner-gpu/`: D3D12.X on host D3D12. Topics: command lists, GPU memory, heaps, descriptors, pipelines, PSO blobs, shader cache, upscalers, DLSS, FSR, frame generation, ray tracing, HDR, overlay, F1 drawing, device removal, residency, texture streaming, memory budgets, Reflex, latency, screenshots.
-- `crates/darner-hle/`: the console system API. Topics: system modules, input, mouse, audio, saves, storage, DirectStorage, Bink video, networking, kernel, achievements, profiles, Offline Store, trainer.
-- `crates/darner-loader/`: runs the title's x86-64 image in-process. Topics: loading, relocation, imports, thunks, TLS, threads, title patches, detours, crash handling.
-- `crates/darner-mp/`: the multiplayer wire protocol and sync engine. Topics: online, protocol, synchronisation.
-- `crates/darner-mp-relay/`: the room-code relay and hole-punching server. Topics: online, room codes, relay, NAT.
-- `crates/darner-pack/`: makes the native program's `render.pack` from the player's own game files. Topics: native shaders, pack, making.
-- `crates/darner-pe/`: PE32+ image reading. Topics: PE layout, sections, imports, import libraries.
-- `crates/darner-pipeline/`: offline conversion of game data. Topics: asset conversion, conversion cache.
-- `crates/darner-shader/`: shader translation. Topics: DXBC, DXIL, translator, rules by hash, shader cache key, cache invalidation.
-- `crates/darner-tracy/`: profiler hooks. Topics: Tracy, profiling, zones.
+- `apps/suspect/`: the `darner` command and app. Topics: commands, start, launcher (Mars page and window), Vulkan and WARP modes, preload, F1 rows, profiles, mods, translate, zip-logs, play log, update check, SDK downloads.
+- `crates/suspect-archive/`: every shader of the title out of the player's own game files. Topics: shader archive, shader containers.
+- `crates/suspect-core/`: shared plumbing. Topics: config, user folders, cache folders, source-tree guard, logging, switches, switch registry, locales loading, supersampling, run info.
+- `crates/suspect-coop/`: F1 > Online's multiplayer, Menyoo DX12's co-op engine. Topics: online, co-op, sessions, players, chat.
+- `crates/suspect-formats/`: console data formats. Topics: texture layouts, tiling, compressed textures, audio codecs.
+- `crates/suspect-game/`: title-specific code. Topics: containers, build identities, hooks, signatures, title settings, button prompts.
+- `crates/suspect-gpu/`: D3D12.X on host D3D12. Topics: command lists, GPU memory, heaps, descriptors, pipelines, PSO blobs, shader cache, upscalers, DLSS, FSR, frame generation, ray tracing, HDR, overlay, F1 drawing, device removal, residency, texture streaming, memory budgets, Reflex, latency, screenshots.
+- `crates/suspect-hle/`: the console system API. Topics: system modules, input, mouse, audio, saves, storage, DirectStorage, Bink video, networking, kernel, achievements, profiles, Offline Store, trainer.
+- `crates/suspect-loader/`: runs the title's x86-64 image in-process. Topics: loading, relocation, imports, thunks, TLS, threads, title patches, detours, crash handling.
+- `crates/suspect-mp/`: the multiplayer wire protocol and sync engine. Topics: online, protocol, synchronisation.
+- `crates/suspect-mp-relay/`: the room-code relay and hole-punching server. Topics: online, room codes, relay, NAT.
+- `crates/suspect-pack/`: makes the native program's `render.pack` from the player's own game files. Topics: native shaders, pack, making.
+- `crates/suspect-pe/`: PE32+ image reading. Topics: PE layout, sections, imports, import libraries.
+- `crates/suspect-pipeline/`: offline conversion of game data. Topics: asset conversion, conversion cache.
+- `crates/suspect-shader/`: shader translation. Topics: DXBC, DXIL, translator, rules by hash, shader cache key, cache invalidation.
+- `crates/suspect-tracy/`: profiler hooks. Topics: Tracy, profiling, zones.
 - `shaders/`: replacement shaders. Topics: replacement HLSL, shaders by hash.
 - `locales/`: translated UI strings. Topics: translations, languages, i18n.
 
