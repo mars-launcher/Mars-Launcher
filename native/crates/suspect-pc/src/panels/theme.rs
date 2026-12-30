@@ -1,5 +1,5 @@
-//! The colours of every panel of ours, said once: Mars, as its launcher has it (`apps/suspect/src/mars/page`). Dark red glass the game shows through
-//! a little, a border of ember orange one pixel wide, thin lines between the rows, and that orange for what is on, chosen or in progress.
+//! The colours of every panel of ours, said once: Mars, as its launcher has it (`apps/suspect/src/mars/page`). Basalt-black glass the game shows
+//! through a little, a faint hairline round it with a line of ember along the top, and that ember for what is on, chosen or in progress.
 //!
 //! Each colour has the name of what it is for. The menu (`f1/overlay/dfont.rs`), the figures (`overlay/draw.rs`), the pages (`page.rs`) and the
 //! achievements (`awards.rs`) take theirs from here, and none has a colour of its own.
@@ -39,38 +39,38 @@ pub(super) const fn over(top: Rgb, covers: u8, under: Rgb) -> Rgb {
 // Glass: what a panel is filled with.
 
 /// The fill of a panel, and how much of the game it covers where nobody chose (94 %).
-pub(super) const GLASS: Rgb = (0x1C, 0x0E, 0x0C);
+pub(super) const GLASS: Rgb = (0x12, 0x0F, 0x11);
 pub(super) const GLASS_COVERS: u8 = 0xF0;
 /// The fill at a panel's top edge where it can run: from this down to [`GLASS`] over the first [`GLASS_RUN`] of the panel's height.
-pub(super) const GLASS_TOP: Rgb = (0x34, 0x18, 0x12);
+pub(super) const GLASS_TOP: Rgb = (0x1A, 0x15, 0x17);
 pub(super) const GLASS_RUN: f32 = 0.4;
 /// Lower glass: a header, a foot, the ground of a graph, of a text box and of what opens over a panel.
-pub(super) const GLASS_LOW: Rgb = (0x10, 0x08, 0x08);
+pub(super) const GLASS_LOW: Rgb = (0x09, 0x07, 0x09);
 /// The veil over the game under a page that takes the whole screen (55 %).
 pub(super) const VEIL: Rgb = (0x05, 0x03, 0x04);
 pub(super) const VEIL_COVERS: u8 = 0x8C;
 
 // Lines.
 
-/// The border of glass: one pixel of ember around a panel (60 %).
-pub(super) const GLASS_BORDER: Rgb = ACCENT;
-pub(super) const GLASS_BORDER_COVERS: u8 = 0x99;
-/// The light on a panel's top edge: one pixel of warm white just inside the border, between the two corners (25 %).
-pub(super) const GLASS_BORDER_LIGHT: Rgb = TEXT_MAIN;
-pub(super) const GLASS_BORDER_LIGHT_COVERS: u8 = 0x40;
+/// The border of glass: one faint pixel of white around a panel (14 %).
+pub(super) const GLASS_BORDER: Rgb = TEXT_MAIN;
+pub(super) const GLASS_BORDER_COVERS: u8 = 0x24;
+/// The horizon: two pixels of ember along a panel's top, just inside the border, between the two corners.
+pub(super) const GLASS_BORDER_LIGHT: Rgb = ACCENT;
+pub(super) const GLASS_BORDER_LIGHT_COVERS: u8 = 0xF0;
 /// The thin line between two rows or two parts: one pixel, straight.
-pub(super) const SEPARATOR: Rgb = (0x66, 0x3A, 0x2E);
+pub(super) const SEPARATOR: Rgb = (0x44, 0x3A, 0x3E);
 /// The outline of a control, and of a button that is not the first.
-pub(super) const CONTROL_RIM: Rgb = (0xAC, 0x84, 0x78);
+pub(super) const CONTROL_RIM: Rgb = (0x8F, 0x82, 0x86);
 
 // Text.
 
 /// Titles, names of rows, values, the figures.
-pub(super) const TEXT_MAIN: Rgb = (0xFF, 0xFA, 0xF6);
+pub(super) const TEXT_MAIN: Rgb = (0xF7, 0xF4, 0xF2);
 /// Running text, a tab that is not chosen, a value that only informs, the small capitals over a part.
-pub(super) const TEXT_SECOND: Rgb = (0xE6, 0xD0, 0xC6);
+pub(super) const TEXT_SECOND: Rgb = (0xCF, 0xC6, 0xC3);
 /// Help, the foot, legends: never the name of a row or its value.
-pub(super) const TEXT_THIRD: Rgb = (0xC4, 0xA8, 0x9E);
+pub(super) const TEXT_THIRD: Rgb = (0xA8, 0x9E, 0x9B);
 /// Under a text that lies over the game itself.
 pub(super) const TEXT_SHADOW: Rgb = (0x05, 0x03, 0x04);
 
@@ -78,11 +78,11 @@ pub(super) const TEXT_SHADOW: Rgb = (0x05, 0x03, 0x04);
 
 /// Ember orange: a switch that is on, the mark of the chosen row, a value being changed, progress, a graph's line, the focus. Also "ready": there
 /// is no green.
-pub(super) const ACCENT: Rgb = (0xFF, 0x8A, 0x4C);
+pub(super) const ACCENT: Rgb = (0xFF, 0x7E, 0x40);
 /// Its second tone: the far end of a bar, what is pressed.
-pub(super) const ACCENT_DEEP: Rgb = (0xF4, 0x74, 0x3A);
+pub(super) const ACCENT_DEEP: Rgb = (0xF8, 0x72, 0x32);
 /// The fill of the chosen row and of what the pointer is over.
-pub(super) const SELECTION: Rgb = (0x5E, 0x22, 0x0D);
+pub(super) const SELECTION: Rgb = (0x3A, 0x1D, 0x12);
 /// The plate of what is chosen of several: the accent by 22 %, its rim by 80 %.
 pub(super) const PILL: Rgb = ACCENT;
 pub(super) const PILL_COVERS: u8 = 0x38;
@@ -90,23 +90,23 @@ pub(super) const PILL_RIM_COVERS: u8 = 0xCC;
 
 // The first button: ember, with dark text.
 
-pub(super) const PRIMARY_TOP: Rgb = (0xFF, 0xA0, 0x62);
-pub(super) const PRIMARY_BOTTOM: Rgb = (0xF4, 0x74, 0x3A);
+pub(super) const PRIMARY_TOP: Rgb = (0xFF, 0x8E, 0x52);
+pub(super) const PRIMARY_BOTTOM: Rgb = (0xF8, 0x72, 0x32);
 /// Text on the first button and on the accent.
 pub(super) const ON_PRIMARY: Rgb = (0x05, 0x03, 0x04);
 
 // Controls.
 
 /// A track that is empty, a switch that is off.
-pub(super) const TRACK: Rgb = (0x6A, 0x40, 0x34);
+pub(super) const TRACK: Rgb = (0x4A, 0x3F, 0x43);
 /// The knob of a switch or a slider, and the ring of one pixel around it where it lies on the accent (there is no shadow).
 pub(super) const KNOB: Rgb = TEXT_MAIN;
-pub(super) const KNOB_RING: Rgb = (0x5E, 0x22, 0x0D);
+pub(super) const KNOB_RING: Rgb = (0x5A, 0x24, 0x10);
 
 // What is wrong: as light as the accent, so that it weighs no more. Never a fill; always with words or a mark beside it.
 
-pub(super) const WARNING: Rgb = (0xFF, 0xD6, 0x8A);
-pub(super) const ERROR: Rgb = (0xFF, 0xB0, 0xB6);
+pub(super) const WARNING: Rgb = (0xFF, 0xCF, 0x6E);
+pub(super) const ERROR: Rgb = (0xFF, 0x9C, 0xA4);
 
 // The signature: the M of Mars.
 

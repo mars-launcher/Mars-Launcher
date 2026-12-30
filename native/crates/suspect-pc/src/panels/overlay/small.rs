@@ -1,6 +1,6 @@
-//! The small panel, with what Darner's says (its `overlay/painted/`), in the one look: a pill of dark glass that the game shows through, a border
-//! of ember orange, the small M and the engine's name, then how many frames a second (and how many with generated ones, in ember orange), how long one
-//! takes and the slowest hundredth of the last minute's. A number that changes moves nothing: each has the room of its longest.
+//! The small panel, the FPS counter in a corner: a slab of dark glass with a mark down its left side, the frames a second large, and beside it, one
+//! under the other, how long a frame takes and the slowest hundredth of the last minute's. The mark is quiet while the game is smooth and turns
+//! amber or red when it is not. A number that changes moves nothing: each has the room of its longest.
 use windows_sys::Win32::Graphics::Gdi::*;
 
 use super::super::f1::overlay::dfont::{self, Shapes, Texels};
@@ -11,58 +11,62 @@ use crate::panels::theme as look;
 
 /// It is laid out for a screen so many lines high.
 const LINES: f32 = 941.0;
-/// How high it is there, and the room at its two ends.
-const HIGH: f32 = 34.0;
-const PAD: [f32; 2] = [12.0, 15.0];
-/// How high the S is, the engine's name, the figures, and what they are counted in.
-const SIGN: f32 = 15.0;
-const NAME: f32 = 14.5;
-const FIGURE: f32 = 19.5;
-const LABEL: f32 = 12.5;
-/// The room between a figure and its label, and between two of such pairs.
-const WITHIN: f32 = 4.5;
-const BETWEEN: f32 = 13.0;
-/// What stands beside the H.
-const ENGINE: &str = "Native";
+const HIGH: f32 = 40.0;
+/// The mark down the left side, how wide; the room at the two ends; how round the corners are.
+const MARK: f32 = 3.0;
+const PAD: f32 = 11.0;
+const ROUND: f32 = 7.0;
+/// How high the frame rate is, what stands beside it, and the two small lines.
+const FIGURE: f32 = 27.0;
+const LABEL: f32 = 11.0;
+const SMALL: f32 = 12.5;
 /// How strong the shade is if the player says nothing (`panel_opacity`, as [`super::Overlay`] hands it on), and how much of the game the
-/// border covers then and above that: the look's 60 %. A weaker shade has a weaker border.
+/// border covers then and above that. A weaker shade has a weaker border.
 const USUAL: f32 = 0.72;
 const BORDER: f32 = look::part(look::GLASS_BORDER_COVERS);
 
 /// What it says.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Said {
-    words: Vec<(String, Kind)>,
+    rate: String,
+    /// Pictures a second with generated ones, if any are.
+    shown: Option<String>,
+    /// How long a frame takes, and the rate of the slowest hundredth.
+    time: Option<String>,
+    low: Option<String>,
+    /// How smooth it is, as the mark shows it.
+    mood: Mood,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Kind {
-    Figure,
-    /// ... of the pictures a second with generated ones.
-    Shown,
-    /// What the figure before it is counted in.
-    Label,
-    /// A label its figure follows.
-    Before,
-    /// ... that of the generated pictures.
-    BeforeShown,
+enum Mood {
+    Smooth,
+    Slow,
+    VerySlow,
+}
+
+impl Mood {
+    /// `ms`: how long a frame takes. Below 50 a second is slow, below 30 very slow.
+    fn of(ms: Option<f32>) -> Mood {
+        match ms {
+            Some(ms) if ms > 1000.0 / 29.5 => Mood::VerySlow,
+            Some(ms) if ms > 1000.0 / 49.5 => Mood::Slow,
+            _ => Mood::Smooth,
+        }
+    }
 }
 
 impl Said {
     /// `frame`, `slow`: milliseconds; `shown`: pictures a second, if some are generated; `detail`: more than how fast it is.
     pub(super) fn of(frame: Option<f32>, slow: Option<f32>, shown: Option<u32>, detail: bool) -> Said {
         let rate = |ms: f32| format!("{:.0}", 1000.0 / ms.max(0.001));
-        let mut words = vec![(frame.map_or("-".into(), rate), Kind::Figure), ("FPS".into(), Kind::Label)];
-        if let Some(n) = shown {
-            words.extend([("FG".into(), Kind::BeforeShown), (n.to_string(), Kind::Shown)]);
+        Said {
+            rate: frame.map_or("-".into(), rate),
+            shown: shown.map(|n| n.to_string()),
+            time: frame.filter(|_| detail).map(|ms| format!("{ms:.1}")),
+            low: slow.filter(|_| detail).map(rate),
+            mood: Mood::of(frame),
         }
-        if let Some(ms) = frame.filter(|_| detail) {
-            words.extend([(format!("{ms:.1}"), Kind::Figure), ("ms".into(), Kind::Label)]);
-        }
-        if let Some(ms) = slow.filter(|_| detail) {
-            words.extend([("1%".into(), Kind::Before), (rate(ms), Kind::Figure)]);
-        }
-        Said { words }
     }
 
     /// Its size and texels for a picture so many lines high, `scale` times as large as usual. The shade: how strong it is, and its colours at the
@@ -70,42 +74,53 @@ impl Said {
     pub(super) fn paint(&self, pen: &mut Pen, height: u32, scale: f32, strength: f32, colours: &[Colour; 4]) -> ([u32; 2], Vec<u32>) {
         let (k, strength) = ((height as f32 / LINES).max(0.5) * scale, strength.clamp(0.0, 1.0));
         let high = (HIGH * k).ceil() as u32;
-        // Every text stands on one line, the figures' middle on the pill's.
-        let line = (high as f32 / 2.0 + FIGURE * k * 0.3635).round() as i32;
+        let middle = high as f32 / 2.0;
+        // Where the large figure stands, and the two small lines beside it.
+        let base = (middle + FIGURE * k * 0.3635).round() as i32;
+        let [upper, lower] = [-3.0, 11.0].map(|by| (middle + by * k).round() as i32);
         let mut drawn = Vec::new();
-        let sign = pen.sign(SIGN * k);
-        let mut x = PAD[0] * k;
-        drawn.push(([x.round() as i32, ((high as f32 - SIGN * k) / 2.0).round() as i32], sign, theme::TEXT_MAIN, NAME));
-        x += dfont::signature_width(SIGN * k) + 7.0 * k;
-        let name = pen.write(ENGINE, NAME * k, false, "");
-        let named = name.wide;
-        drawn.push(([x.round() as i32 - name.left, line - name.line], name, theme::TEXT_SECOND, NAME));
-        x += named + 10.0 * k;
-        // (A thin rule between who says it and what is said.)
-        let rule = x.round() as u32;
-        x += 1.0 + 7.0 * k - BETWEEN * k;
-        let mut before = None;
-        for (text, kind) in &self.words {
-            let figure = matches!(kind, Kind::Figure | Kind::Shown);
-            // (A figure and what it is counted in stand together, whichever comes first.)
-            let within = matches!((before, kind), (Some(Kind::Figure | Kind::Shown), Kind::Label) | (Some(Kind::Before | Kind::BeforeShown), _));
-            x += if within { WITHIN } else { BETWEEN } * k;
-            before = Some(*kind);
-            let colour = match kind {
-                Kind::Figure => theme::TEXT_MAIN,
-                Kind::Shown | Kind::BeforeShown => theme::ACCENT,
-                Kind::Label | Kind::Before => theme::TEXT_SECOND,
-            };
-            // (The room of the longest a figure usually is: three figures, or two and a tenth.)
-            let (size, room) = if figure { (FIGURE, if text.contains('.') { "00.0" } else { "000" }) } else { (LABEL, "") };
-            let mask = pen.write(text, size * k, figure, room);
+        let mut x = (MARK + PAD) * k;
+        // One word with its left edge at `x`, on the line `line`; the room it has is that of `room`, if that is longer.
+        let mut word = |drawn: &mut Vec<_>, x: f32, line: i32, text: &str, size: f32, figure: bool, room: &str, colour: Colour| -> f32 {
+            let mask: Mask = pen.write(text, size * k, figure, room);
             let wide = mask.wide;
             drawn.push(([x.round() as i32 - mask.left, line - mask.line], mask, colour, size));
-            x += wide;
+            wide
+        };
+        x += word(&mut drawn, x, base, &self.rate, FIGURE, true, "000", theme::TEXT_MAIN) + 5.0 * k;
+        x += word(&mut drawn, x, base, "FPS", LABEL, false, "", theme::TEXT_THIRD);
+        if let Some(shown) = &self.shown {
+            x += 11.0 * k;
+            x += word(&mut drawn, x, base, shown, SMALL, true, "000", theme::ACCENT) + 4.0 * k;
+            x += word(&mut drawn, x, base, "FG", LABEL, false, "", theme::ACCENT);
         }
-        let size = [(x + PAD[1] * k).ceil() as u32, high];
+        let mut rule = None;
+        if self.time.is_some() || self.low.is_some() {
+            x += 10.0 * k;
+            rule = Some(x.round() as u32);
+            x += 1.0 + 10.0 * k;
+            let mut widest = 0.0f32;
+            if let Some(time) = &self.time {
+                let wide = word(&mut drawn, x, upper, time, SMALL, true, "00.0", theme::TEXT_MAIN) + 4.0 * k;
+                widest = wide + word(&mut drawn, x + wide, upper, "ms", LABEL, false, "", theme::TEXT_THIRD);
+            }
+            if let Some(low) = &self.low {
+                let wide = word(&mut drawn, x, lower, low, SMALL, true, "000", theme::TEXT_SECOND) + 4.0 * k;
+                widest = widest.max(wide + word(&mut drawn, x + wide, lower, "1% low", LABEL, false, "", theme::TEXT_THIRD));
+            }
+            x += widest;
+        }
+        let size = [(x + PAD * k).ceil() as u32, high];
         let mut laid = Laid { size, texels: vec![[0; 4]; (size[0] * size[1]) as usize] };
-        laid.fill([rule, (high as f32 * 0.31).round() as u32], [rule + 1, (high as f32 * 0.69).round() as u32], theme::TEXT_MAIN, 0.24);
+        if let Some(rule) = rule {
+            laid.fill([rule, (high as f32 * 0.22).round() as u32], [rule + 1, (high as f32 * 0.78).round() as u32], theme::TEXT_MAIN, 0.20);
+        }
+        let mark = match self.mood {
+            Mood::Smooth => theme::TEXT_THIRD,
+            Mood::Slow => theme::WARNING,
+            Mood::VerySlow => theme::ERROR,
+        };
+        laid.fill([0, 0], [(MARK * k).round().max(2.0) as u32, high], mark, 1.0);
         // (A dark halo, so that it can be read over a bright picture too; the stronger the shade, the less of it.)
         let halo = 1.0 - 0.6 * strength;
         for (at, mask, colour, size) in &drawn {
@@ -122,7 +137,7 @@ impl Said {
                 laid.put([at[0] + by[0], at[1] + by[1]], mask, colour, covers);
             }
         }
-        laid.glass(strength, colours);
+        laid.glass(strength, colours, ROUND * k);
         (size, laid.texels.iter().map(|&[r, g, b, a]| u32::from_be_bytes([a, r, g, b])).collect())
     }
 }
@@ -158,11 +173,12 @@ impl Laid {
         }
     }
 
-    /// Lays the glass under it all: a pill, filled with the shade in the colours of its corners, the border of ember orange along its edge and a
-    /// little light inside its top. Outside of the pill there is nothing.
-    fn glass(&mut self, strength: f32, colours: &[Colour; 4]) {
+    /// Lays the glass under it all: a slab with round corners, filled with the shade in the colours of its corners, a faint border along its
+    /// edge. Outside of it there is nothing.
+    fn glass(&mut self, strength: f32, colours: &[Colour; 4], round: f32) {
         let [w, h] = self.size;
-        let (across, round) = (w as f32, h as f32 / 2.0);
+        let (across, down) = (w as f32, h as f32);
+        let round = round.min(down / 2.0);
         let edge = (strength / USUAL).min(1.0);
         // What lies under a texel, by so much: it shows where the texel does not cover yet.
         let under = |texel: &mut [u8; 4], colour: [f32; 3], covers: f32| {
@@ -172,22 +188,22 @@ impl Laid {
             }
             texel[3] = (f32::from(texel[3]) + add * 255.0).round().min(255.0) as u8;
         };
-        let (line, light) = (look::rgb(look::GLASS_BORDER).map(f32::from), look::rgb(look::GLASS_BORDER_LIGHT).map(f32::from));
+        let line = look::rgb(look::GLASS_BORDER).map(f32::from);
         for (i, texel) in self.texels.iter_mut().enumerate() {
             let [x, y] = [(i as u32 % w) as f32 + 0.5, (i as u32 / w) as f32 + 0.5];
-            // How far outside of the pill the texel is: its ends are half circles.
-            let beyond = (x - across / 2.0).abs() - (across / 2.0 - round);
-            let outside = if beyond <= 0.0 { (y - round).abs() - round } else { (beyond * beyond + (y - round) * (y - round)).sqrt() - round };
+            // How far outside of the slab the texel is.
+            let q = [(x - across / 2.0).abs() - (across / 2.0 - round), (y - down / 2.0).abs() - (down / 2.0 - round)];
+            let outside = q[0].max(0.0).hypot(q[1].max(0.0)) + q[0].max(q[1]).min(0.0) - round;
             let inside = (0.5 - outside).clamp(0.0, 1.0);
+            // (The mark and the letters are cut by the corners too.)
+            for part in texel.iter_mut() {
+                *part = (f32::from(*part) * inside).round() as u8;
+            }
             if inside <= 0.0 {
-                *texel = [0; 4];
                 continue;
             }
             under(texel, line, inside * (1.5 + outside).clamp(0.0, 1.0) * BORDER * edge);
-            if beyond <= 0.0 && y > 1.0 && y < 2.0 {
-                under(texel, light, look::part(look::GLASS_BORDER_LIGHT_COVERS) * edge);
-            }
-            let [fx, fy] = [x / across, y / h as f32];
+            let [fx, fy] = [x / across, y / down];
             let shade = [0, 1, 2].map(|c| {
                 let [a, b, d, e] = colours.map(|colour| f32::from(colour[c]));
                 let (top, bottom) = (a + (b - a) * fx, d + (e - d) * fx);
@@ -221,16 +237,6 @@ impl Pen {
 
     pub(super) fn new() -> Result<Pen, String> {
         Ok(Pen { canvas: Canvas::new(Self::ROOM.map(|n| n as usize))?, fonts: Vec::new() })
-    }
-
-    /// The signature, so high: the small M of two pieces.
-    fn sign(&mut self, high: f32) -> Mask {
-        let size = [dfont::signature_width(high).ceil() as u32 + 1, high.ceil() as u32 + 1];
-        let mut texels = vec![0u32; (size[0] * size[1]) as usize];
-        if let Some(mut shapes) = Texels::of(&mut texels, size.map(|n| n as usize)) {
-            shapes.signature((0.0, 0.0), high, Some((255, 255, 255)));
-        }
-        Mask { size, covers: texels.iter().map(|t| (t & 255) as u8).collect(), left: 0, line: 0, wide: dfont::signature_width(high) }
     }
 
     /// The letters so high, in Inter as the menu has it: the heavier cut for figures. Where Windows did not take Inter, those this panel had.

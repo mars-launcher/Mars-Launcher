@@ -133,7 +133,7 @@ impl Measures {
             bottom: of(9),
             step: of(15),
             small_step: of(13),
-            first: of(26),
+            first: of(32),
             divider: of(7),
             divider_at: of(3),
             graph: of(14),
@@ -298,7 +298,7 @@ fn draw(c: &mut Sheet, row: &Row, y: u32, m: &Measures) {
     match row {
         Row::Metric { label, value: says, colour, bold: true, small: false } => {
             // The first number: large, and its name on the same line.
-            let (number, name) = (Face::strong(text_px(22, m.pct)).figures(), Face::plain(text_px(10, m.pct)));
+            let (number, name) = (Face::strong(text_px(28, m.pct)).figures(), Face::plain(text_px(10, m.pct)));
             let at = (y + m.first / 2) as i32 + number.middle();
             let begins = value(c, at, says, number, name, *colour, right - left);
             let label = say(label);

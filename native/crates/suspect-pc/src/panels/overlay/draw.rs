@@ -38,7 +38,7 @@ pub(super) mod theme {
 /// frame of the game, and what is see-through can leave a trail with Streamline's frame generation.
 pub(super) const COVERS: f32 = 1.0;
 /// How round a panel's corners are, at 100 %: the look's sixteen lines of 1080.
-pub(super) const ROUND: u32 = 14;
+pub(super) const ROUND: u32 = 8;
 
 /// The scale of a box in percent for a picture so many lines high.
 pub(super) fn scale_for(height: u32) -> u32 {

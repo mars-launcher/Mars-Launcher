@@ -1,9 +1,8 @@
-//! The frame rate in a small pill of glass, while no panel says it (F4, the menu's "FPS at the top"): what Darner's says (its
-//! `overlay/display.rs`), in the one look, with the small M before it.
+//! The frame rate on a small slab of glass, while no panel says it (F4, the menu's "FPS at the top"): what Darner's says (its
+//! `overlay/display.rs`), in the one look, with a mark down its left side that says how smooth it is.
 use std::sync::Arc;
 
 use super::super::Pane;
-use super::super::f1::overlay::dfont::signature_width;
 use super::draw::{COVERS, Face, Sheet, layout_scale, s, scale_for, text_px, theme};
 use super::look;
 use crate::settings;
@@ -29,16 +28,15 @@ fn said(frame: f32, shown: Option<u32>) -> String {
 
 pub(super) fn paint(words: &[(String, String)], pct: u32) -> Result<([u32; 2], Vec<u32>), String> {
     let of = |base| s(base, layout_scale(pct));
-    let (room, high, pad, gap, sign) = (of(420), of(28), of(11), of(5), of(13) as f32);
-    let (name, number) = (Face::plain(text_px(12, pct)), Face::strong(text_px(14, pct)).figures());
-    let begins = pad + signature_width(sign).ceil() as u32 + of(7);
+    let (room, high, pad, gap, mark) = (of(420), of(30), of(11), of(5), of(3).max(2));
+    let (name, number) = (Face::plain(text_px(11, pct)), Face::strong(text_px(18, pct)).figures());
+    let begins = mark + pad;
     // (It is drawn on a sheet with all the room, of which as much is taken as it needs. A number has the room of its longest, in cells as
     // wide as each other: the pill is as wide for 59 as for 144.)
     let mut c = Sheet::new([room, high], 0)?;
     let rooms: Vec<i32> = words.iter().map(|(_, value)| c.width(value, number).max(c.width("000", number))).collect();
     let wide: i32 = words.iter().zip(&rooms).map(|((label, _), room)| c.width(label, name) + gap as i32 + room).sum();
     let wide = (begins + wide.max(0) as u32 + words.len().saturating_sub(1) as u32 * 3 * gap + pad + of(2)).min(room);
-    c.signature([pad as f32, (high as f32 - sign) / 2.0], sign);
     let (mut x, line) = (begins as i32, (high / 2) as i32 + number.middle());
     for (i, ((label, value), room)) in words.iter().zip(rooms).enumerate() {
         // What the engine draws is white; what is generated on top of that is ember orange.
@@ -47,7 +45,11 @@ pub(super) fn paint(words: &[(String, String)], pct: u32) -> Result<([u32; 2], V
         c.text([x, line], value, number, loud, true);
         x += 3 * gap as i32;
     }
-    Ok(([wide, high], c.texels_of(wide, COVERS, high as f32 / 2.0)))
+    // The mark down the left side: quiet while the game is smooth, amber below 50 a second and red below 30, as the engine draws them.
+    let rate = words.first().and_then(|(_, value)| value.parse::<u32>().ok()).unwrap_or(u32::MAX);
+    let mood = if rate < 30 { theme::ERROR } else if rate < 50 { theme::WARNING } else { theme::TEXT_THIRD };
+    c.round([0.0, 0.0], [mark as f32, high as f32], 0.0, mood);
+    Ok(([wide, high], c.texels_of(wide, COVERS, of(6) as f32)))
 }
 
 impl Line {

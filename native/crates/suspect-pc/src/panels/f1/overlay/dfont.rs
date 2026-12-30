@@ -1358,7 +1358,9 @@ pub(in crate::panels) fn glass_frame(texels: &mut [u32], [w, h]: [u32; 2], radiu
     if border && h > 2 {
         let corner = shape.radius.ceil() as u32;
         for x in corner..w.saturating_sub(corner) {
-            lay(&mut texels[(w + x) as usize], look::GLASS_BORDER_LIGHT, look::part(look::GLASS_BORDER_LIGHT_COVERS), 1.0);
+            for row in 1..3.min(h) {
+                lay(&mut texels[(row * w + x) as usize], look::GLASS_BORDER_LIGHT, look::part(look::GLASS_BORDER_LIGHT_COVERS), 1.0);
+            }
         }
     }
 }
