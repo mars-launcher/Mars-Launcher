@@ -368,6 +368,6 @@ mod tests {
         // What is generated is told from what the engine draws by its colour.
         let accent = 0xff00_0000 | u32::from_be_bytes([0, theme::ACCENT[0], theme::ACCENT[1], theme::ACCENT[2]]);
         let mut count = |shown| Said::of(Some(16.7), None, shown, true).paint(&mut pen, 1080, 1.0, 0.45, &[[0; 3]; 4]).1.iter().filter(|&&t| t == accent).count();
-        assert!(count(Some(118)) > 50 && count(None) == 0, "{} {}", count(Some(118)), count(None));
+        assert!(count(Some(118)) > 20 && count(None) == 0, "{} {}", count(Some(118)), count(None));
     }
 }

@@ -46,7 +46,7 @@ const OTHERS: [(&str, &str); 6] = [
 /// The colours of the small one's shade, at its corners (top left, top right, bottom left, bottom right); the first is the usual one, which
 /// is the look's own glass: its lighter top on the left, running into its lower one (`panels/theme.rs`: `GLASS_TOP`, `GLASS`, `GLASS_LOW`).
 const COLOURS: [(&str, [Colour; 4]); 10] = [
-    ("black", [[52, 24, 18], [28, 14, 12], [28, 14, 12], [16, 8, 8]]),
+    ("black", [[26, 21, 23], [18, 15, 17], [18, 15, 17], [9, 7, 9]]),
     ("plum", [[90, 46, 99], [146, 77, 138], [69, 36, 86], [91, 37, 101]]),
     ("graphite", [[38, 40, 44], [62, 65, 70], [30, 32, 35], [44, 46, 50]]),
     ("navy", [[14, 24, 58], [32, 52, 104], [10, 18, 44], [18, 30, 70]]),

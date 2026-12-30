@@ -28,7 +28,7 @@ pub(super) struct Piece {
 }
 
 /// The tones of a bar's parts, from the first: ember and amber by turns, running into rust. A part's tone says where it is in the bar, and nothing more.
-const TONES: [Colour; 7] = [theme::ACCENT, [0xF0, 0xB6, 0x2A], theme::ACCENT_DEEP, [0xC8, 0x8E, 0x32], [0xB4, 0x4A, 0x34], [0x86, 0x5A, 0x3C], theme::TRACK];
+const TONES: [Colour; 7] = [theme::ACCENT, [0xE4, 0xAE, 0x2A], theme::ACCENT_DEEP, [0xC8, 0x8E, 0x32], [0xB4, 0x4A, 0x34], [0x86, 0x5A, 0x3C], theme::TRACK];
 
 /// The largest first; those below `least` together at the end. Each in the tone of its place.
 pub(super) fn largest_first(all: &[Piece], least: u64) -> Vec<Piece> {
@@ -454,7 +454,7 @@ mod tests {
         let glass = (COVERS * 255.0).round() as u32;
         assert!(texels.iter().enumerate().all(|(i, t)| !inside(i) || [glass, 255].contains(&(t >> 24))));
         assert_eq!([texels[0], texels[w as usize - 1], texels[texels.len() - 1]], [0; 3], "nothing outside its corners");
-        // Its border is the look's ember orange over glass, and so is the dot before what is wrong the warning's.
+        // Its border is the look's faint light over glass, and so is the dot before what is wrong the warning's.
         let part = |t: u32| [t >> 16 & 255, t >> 8 & 255, t & 255].map(|c| c as u8);
         let near = |a: Colour, b: Colour| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 2);
         let border = crate::panels::theme::rgb(crate::panels::theme::over(crate::panels::theme::GLASS_BORDER, crate::panels::theme::GLASS_BORDER_COVERS, crate::panels::theme::GLASS));

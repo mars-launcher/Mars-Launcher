@@ -1358,9 +1358,7 @@ pub(in crate::panels) fn glass_frame(texels: &mut [u32], [w, h]: [u32; 2], radiu
     if border && h > 2 {
         let corner = shape.radius.ceil() as u32;
         for x in corner..w.saturating_sub(corner) {
-            for row in 1..3.min(h) {
-                lay(&mut texels[(row * w + x) as usize], look::GLASS_BORDER_LIGHT, look::part(look::GLASS_BORDER_LIGHT_COVERS), 1.0);
-            }
+            lay(&mut texels[(w + x) as usize], look::GLASS_BORDER_LIGHT, look::part(look::GLASS_BORDER_LIGHT_COVERS), 1.0);
         }
     }
 }
@@ -1536,7 +1534,7 @@ mod tests {
     #[test]
     fn the_shapes_are_the_looks() {
         let mut canvas = Canvas::new(200, 120).unwrap();
-        // Glass: lighter at the top, its own colour from two fifths down, the border on its edge and the light under it between the corners.
+        // Glass: lighter at the top, its own colour from two fifths down, the faint border on its edge and the line of ember under it between the corners.
         canvas.clear((96, 96, 96));
         canvas.glass((0.0, 0.0, 200.0, 120.0), 16.0);
         let near = |a: Rgb, b: Rgb| a.0.abs_diff(b.0) <= 2 && a.1.abs_diff(b.1) <= 2 && a.2.abs_diff(b.2) <= 2;
@@ -1545,7 +1543,7 @@ mod tests {
         assert!(near(canvas.pixel(100, 2), look::GLASS_TOP), "{:?}", canvas.pixel(100, 2));
         assert!(near(canvas.pixel(100, 119), look::GLASS_BORDER_ON_GLASS) && near(canvas.pixel(0, 60), look::GLASS_BORDER_ON_GLASS) && near(canvas.pixel(199, 60), look::GLASS_BORDER_ON_GLASS));
         let (top, light) = (canvas.pixel(100, 0), canvas.pixel(100, 1));
-        assert!(top.0 > 150 && light.0 > look::GLASS_TOP.0 + 40 && canvas.pixel(8, 1) != light, "{top:?} {light:?}");
+        assert!(top.0 < 100 && light.0 > 200 && light.2 < 100 && canvas.pixel(8, 1) != light, "{top:?} {light:?}");
         // A switch: its knob at the left on the track's grey when off, at the right on the accent when on, a ring around it there.
         for (on, knob, track, colour) in [(0.0, 21, 39, look::TRACK), (1.0, 39, 21, look::ACCENT)] {
             canvas.clear(look::GLASS);
