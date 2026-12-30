@@ -3,7 +3,7 @@
 //! amber or red when it is not. A number that changes moves nothing: each has the room of its longest.
 use windows_sys::Win32::Graphics::Gdi::*;
 
-use super::super::f1::overlay::dfont::{self, Shapes, Texels};
+use super::super::f1::overlay::dfont;
 use super::super::page::Colour;
 use super::super::paint::Canvas;
 use super::draw::{theme, wide};
@@ -322,11 +322,17 @@ mod tests {
 
     #[test]
     fn it_says_what_is_known() {
-        let words = |said: Said| said.words.into_iter().map(|w| w.0).collect::<Vec<_>>().join(" ");
-        assert_eq!(words(Said::of(Some(16.7), Some(20.0), None, true)), "60 FPS 16.7 ms 1% 50");
-        assert_eq!(words(Said::of(Some(16.7), None, Some(118), true)), "60 FPS FG 118 16.7 ms");
-        assert_eq!(words(Said::of(Some(16.7), Some(20.0), None, false)), "60 FPS");
-        assert_eq!(words(Said::of(None, None, None, true)), "- FPS");
+        let words = |said: Said| [Some(said.rate), said.shown, said.time, said.low].map(Option::unwrap_or_default);
+        assert_eq!(words(Said::of(Some(16.7), Some(20.0), None, true)), ["60", "", "16.7", "50"]);
+        assert_eq!(words(Said::of(Some(16.7), None, Some(118), true)), ["60", "118", "16.7", ""]);
+        assert_eq!(words(Said::of(Some(16.7), Some(20.0), None, false)), ["60", "", "", ""]);
+        assert_eq!(words(Said::of(None, None, None, true)), ["-", "", "", ""]);
+    }
+
+    #[test]
+    fn the_mark_turns_when_the_game_is_not_smooth() {
+        // (59, 40 and 25 pictures a second, and no number yet.)
+        assert_eq!([Some(17.0), Some(25.0), Some(40.0), None].map(Mood::of), [Mood::Smooth, Mood::Slow, Mood::VerySlow, Mood::Smooth]);
     }
 
     #[test]
@@ -334,18 +340,18 @@ mod tests {
         let said = Said::of(Some(16.7), Some(20.0), None, true);
         let mut pen = Pen::new().unwrap();
         let ([w, h], texels) = said.paint(&mut pen, 1080, 1.0, 0.45, &[[0; 3]; 4]);
-        assert_eq!((h, texels.len()), (40, (w * h) as usize));
+        assert_eq!((h, texels.len()), (46, (w * h) as usize));
         let at = |x: u32, y: u32| texels[(y * w + x) as usize];
-        // It is a pill: nothing in its corners, the shade inside of it, and a border along its edge that covers more than the shade.
+        // It is a slab: nothing in its corners, the shade inside of it, and a border along its edge that covers more than the shade.
         assert_eq!([at(0, 0), at(w - 1, 0), at(0, h - 1), at(w - 1, h - 1)], [0; 4]);
         assert_eq!(at(6, h / 2), 115 << 24, "black, multiplied by how much it covers");
-        assert!(at(w / 2, 0) >> 24 > 150 && at(w / 2, h - 1) >> 24 > 150, "{:08x}", at(w / 2, 0));
+        assert!(at(w / 2, 0) >> 24 > 115 && at(w / 2, h - 1) >> 24 > 115, "{:08x}", at(w / 2, 0));
         let white = 0xff00_0000 | u32::from_be_bytes([0, theme::TEXT_MAIN[0], theme::TEXT_MAIN[1], theme::TEXT_MAIN[2]]);
         assert!(texels.iter().filter(|&&t| t == white).count() > 50, "the figures are white");
         // Every colour is multiplied by how much its texel covers.
         assert!(texels.iter().all(|t| [16, 8, 0].iter().all(|shift| t >> shift & 255 <= t >> 24)));
         let (large, _) = said.paint(&mut pen, 1080, 2.0, 0.45, &[[0; 3]; 4]);
-        assert!(large[1] == 79 || large[1] == 78, "{large:?}");
+        assert_eq!(large[1], 92, "{large:?}");
         // Without a shade there is no border either: the words alone.
         let (_, bare) = said.paint(&mut pen, 1080, 1.0, 0.0, &[[0; 3]; 4]);
         assert_eq!((bare[(w / 2) as usize], bare[(h / 2 * w + 6) as usize]), (0, 0));
