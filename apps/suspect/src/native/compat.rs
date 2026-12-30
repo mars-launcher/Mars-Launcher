@@ -98,6 +98,21 @@ impl Chosen {
     }
 }
 
+/// What VKD3D-Proton is told besides on an RX 400 or 500 card: no more than the card's own feature level, no ray tracing, errors in its log, and
+/// three Vulkan extensions left alone that such cards are reported to fail with. It reads each of these (looked up in its source); none is tried on
+/// such a card. `set`: what the player says already, which stays.
+pub(crate) fn for_polaris(set: impl Fn(&str) -> bool) -> Vec<(&'static str, &'static str)> {
+    [
+        ("VKD3D_FEATURE_LEVEL", "12_1"),
+        ("VKD3D_CONFIG", "nodxr"),
+        ("VKD3D_DEBUG", "err"),
+        ("VKD3D_DISABLE_EXTENSIONS", "VK_EXT_mutable_descriptor_type,VK_VALVE_mutable_descriptor_type,VK_EXT_shader_module_identifier"),
+    ]
+    .into_iter()
+    .filter(|(name, _)| !set(name))
+    .collect()
+}
+
 /// Where a mode's libraries are kept once they were downloaded (or put there by hand). `home`: Mars' own folder.
 pub(crate) fn store(home: &Path, mode: Mode) -> PathBuf {
     home.join("graphics").join(mode.name())
@@ -292,6 +307,12 @@ mod tests {
         std::fs::remove_file(store(&place.home(), Mode::Vulkan).join("dxgi.dll")).unwrap();
         assert!(place.start(Mode::Vulkan).unwrap_err().to_string().contains("dxgi.dll"));
         assert_eq!(place.has(), ["Mars.exe"]);
+    }
+
+    #[test]
+    fn what_the_player_says_of_vkd3d_stays() {
+        assert_eq!(for_polaris(|_| false).len(), 4);
+        assert!(for_polaris(|name| name == "VKD3D_CONFIG").iter().all(|(name, _)| *name != "VKD3D_CONFIG"));
     }
 
     #[test]

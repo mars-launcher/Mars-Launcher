@@ -16,6 +16,7 @@
 
 mod card;
 pub(crate) mod compat;
+mod driver_cache;
 mod label;
 mod making;
 mod parts;
@@ -140,6 +141,7 @@ fn native(game: &Path, console: Option<crate::Console>, beside: &Path, folder: &
     if !runs(&program) {
         std::fs::create_dir_all(folder)?;
         compat::prepare(folder, &home, &config.cache_dir, &chosen)?;
+        driver_cache::before_start(driver_cache::polaris());
         if chosen.mode == compat::Mode::Vulkan {
             let card = compat::vulkan::ask().map_err(|why| anyhow::anyhow!("the Vulkan mode does not work on this PC: {why}. Turn it off in the launcher's settings"))?;
             println!("native         Vulkan mode: {card}");
@@ -209,7 +211,8 @@ fn native(game: &Path, console: Option<crate::Console>, beside: &Path, folder: &
         run.current_dir(folder)
             .env("SUSPECT_NATIVE_GAME_DIR", game.parent().context("the game's folder")?)
             .envs(folders([&config.data_dir, &config.cache_dir], suspect_core::folders::outside))
-            .envs(chosen.environment(folder, &compat::shaders(&config.cache_dir)));
+            .envs(chosen.environment(folder, &compat::shaders(&config.cache_dir)))
+            .envs(if chosen.mode == compat::Mode::Vulkan && driver_cache::polaris() { compat::for_polaris(|name| std::env::var_os(name).is_some()) } else { Vec::new() });
         // (A start the game itself asked for has the last one's, which may have been turned off since.)
         match &rage {
             Some(how) => run.env(rage::VARIABLE, how),

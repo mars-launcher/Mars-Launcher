@@ -54,6 +54,11 @@ pub fn is_rdna2(device: u32) -> bool {
     device != 0x73f0 && matches!(device, 0x73a0..=0x73ff | 0x7420..=0x743f | 0x163f | 0x1435 | 0x1681 | 0x164e | 0x13c0 | 0x1506)
 }
 
+/// AMD's RX 400 and 500 cards (GCN 4), by their numbers. (The renderer's `render/card.rs` has the same ones.)
+pub fn is_polaris(device: u32) -> bool {
+    matches!(device, 0x67c0..=0x67ff | 0x694c..=0x694f | 0x6980..=0x699f | 0x6fdf)
+}
+
 impl std::fmt::Display for Card {
     /// One word, for the name of a file: `nvidia-32`, `amd-64-rdna2`.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

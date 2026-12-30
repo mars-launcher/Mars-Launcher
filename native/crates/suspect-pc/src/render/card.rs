@@ -47,6 +47,8 @@ pub(super) enum Radeon {
     Rdna2,
     /// The RX 7000 cards for sure.
     Rdna3,
+    /// The RX 400 and 500 cards (GCN 4). The game does not run on them: they have no mesh shaders.
+    Polaris,
     /// Every other.
     Later,
 }
@@ -56,6 +58,7 @@ impl Radeon {
     fn of(vendor: u32, device: u32) -> Option<Radeon> {
         (vendor == 0x1002).then_some(match device {
             0x744c | 0x747e | 0x73f0 | 0x7480 | 0x7483 | 0x7499 | 0x749f => Radeon::Rdna3,
+            0x67c0..=0x67ff | 0x694c..=0x694f | 0x6980..=0x699f | 0x6fdf => Radeon::Polaris,
             0x73a0..=0x73ff | 0x7420..=0x743f | 0x163f | 0x1435 | 0x1681 | 0x164e | 0x13c0 | 0x1506 => Radeon::Rdna2,
             _ => Radeon::Later,
         })
@@ -471,7 +474,11 @@ pub(super) fn make() -> Result<(), String> {
         let can = Can::of(&device, said.VendorId);
         let lacks = can.lacks();
         if !lacks.is_empty() {
-            refused.push(format!("{name} does not have {}", lacks.join(", ")));
+            let why = match Radeon::of(said.VendorId, said.DeviceId) {
+                Some(Radeon::Polaris) => " (an RX 400 or 500 card: the game cannot run on it until Mars can draw without mesh shaders)",
+                _ => "",
+            };
+            refused.push(format!("{name} does not have {}{why}", lacks.join(", ")));
             continue;
         }
         if !can.in_place {
@@ -544,6 +551,8 @@ mod tests {
         assert_eq!([0x73df, 0x73ff, 0x73ef].map(of), [Some(Radeon::Rdna2); 3]);
         assert_eq!([0x744c, 0x73f0].map(of), [Some(Radeon::Rdna3); 2]);
         assert_eq!([0x7550, 0x7590, 0x15bf].map(of), [Some(Radeon::Later); 3]);
+        // (RX 580, RX 580 2048SP, RX 550.)
+        assert_eq!([0x67df, 0x6fdf, 0x699f].map(of), [Some(Radeon::Polaris); 3]);
         assert_eq!(Radeon::of(0x10de, 0x73df), None);
     }
 
