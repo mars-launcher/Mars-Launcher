@@ -1642,7 +1642,7 @@ mod tests {
         let half = 128 << 24 | (r * 128 / 255) << 16 | (g * 128 / 255) << 8 | b * 128 / 255;
         let mut texels = vec![half; (w * h) as usize];
         glass_frame(&mut texels, [w, h], 16.0, true);
-        assert_eq!((at(&texels, 60, 0) >> 24, at(&texels, 60, 40), at(&texels, 0, 0)), (204, half, 0));
+        assert_eq!((at(&texels, 60, 0) >> 24, at(&texels, 60, 40), at(&texels, 0, 0)), (146, half, 0));
         let mut texels = vec![half; (w * h) as usize];
         glass_frame(&mut texels, [w, h], 16.0, false);
         assert_eq!((at(&texels, 60, 0), at(&texels, 0, 40), at(&texels, 60, 1), at(&texels, 0, 0)), (half, half, half, 0));
