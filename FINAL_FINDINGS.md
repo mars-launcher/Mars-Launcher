@@ -55,7 +55,25 @@ The probe of the Vulkan path on the RX 6900 XT was **not done**: it needs a game
 
 ## Tests
 
-TEST_RESULTS
+Run on 2026-12-30 on the development PC (RX 6900 XT). None of them is a test on a Polaris card or in the game.
+
+| What | Result |
+|---|---|
+| Launcher (`suspect-native`) | 197 passed, 0 failed, 6 ignored |
+| Shader pack maker (`suspect-pack`) | 54 passed |
+| File map (`suspect-core`, `repo_map`) | passes, after the old `darner` folder names in `MAP.md` were corrected |
+| Switch list (`suspect-core`, `switch_registry`) | fails, as before this work: `SUSPECT_NATIVE_ENGINE` has no row and some rows name switches it does not find. None of the new switches is among them. |
+| Renderer (`suspect-pc`), panel, card and pipeline tests only | 142 passed, 1 failed (`the_quad_masks_program_is...`, which the test script lists as failing in the original too), 7 ignored |
+
+Not run: `cargo test --workspace`, the other 952 renderer tests, a release build of `Mars.exe`, offline shader validation, and the game.
+
+## The new look
+
+The launcher and the in-game panels and menu use one dark neutral glass with a single ember accent, and the small FPS counter is new (a mark down its side turns amber under 50 and red under 30 frames a second). The launcher was checked in a browser with example data; the panels and menu in pictures the tests draw. None of it has been seen in the running game.
+
+## Environment
+
+Base: Suspect Native 3.0.1. Wrapper versions the launcher pins: VKD3D-Proton 3.2 and DXVK 3.2.1. Tests were built in release mode, one job, without link-time optimisation for the renderer.
 
 ## Next steps, by expected value
 

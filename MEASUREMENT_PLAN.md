@@ -28,6 +28,8 @@ Keep a change only if it is faster or smaller in all three runs and the picture 
 
 Leave `SUSPECT_NATIVE_FAST_FP` as it is on AMD.
 
+`SUSPECT_NATIVE_AMD_FIXES`, `SUSPECT_NATIVE_RADEON_TRY`, `SUSPECT_NATIVE_KILLS_GO_ON` and the other Suspect Native 3.2.0 AMD switches are **not in Mars**: setting them does nothing.
+
 If arm 1 crashes or draws wrong, remove the variable: the next start makes the old shader pack again.
 
 ## Cache guard on the RX 6900 XT (optional)
