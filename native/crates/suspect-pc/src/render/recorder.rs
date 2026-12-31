@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Acquire, Ordering::Relaxed, Ordering::Release};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct3D::*;
@@ -60,6 +60,10 @@ const NONE: u32 = u32::MAX;
 const LOOKED: u64 = 4096;
 /// Entries of a table whose layout does not say how many it has.
 const UNSAID: u32 = 64;
+/// How often the line of `SUSPECT_NATIVE_DRAW_COUNTS` is logged.
+const DRAW_COUNTS_EVERY: Duration = Duration::from_secs(5);
+/// The numbers that line is made of ([`Counts::of_draws`]).
+const DRAW_COUNTS: usize = 16;
 
 /// A list of ours that is being recorded.
 pub(crate) struct Open {
@@ -167,6 +171,15 @@ pub(crate) struct Renderer {
     estimate: Estimate,
     pub(crate) counts: Counts,
     whys: Mutex<HashMap<String, u64>>,
+    /// Kept if `SUSPECT_NATIVE_DRAW_COUNTS=1` asks for the line of draw counts.
+    draw_counts: Option<Mutex<DrawCounts>>,
+}
+
+/// Where things stood when the line of draw counts was logged last.
+struct DrawCounts {
+    since: Instant,
+    frames: u64,
+    then: [u64; DRAW_COUNTS],
 }
 
 /// Makes the numbers since the start ([`Counts`], for all recorders) and those a recorder has counted since it gave its own in ([`Tally`]). A line
@@ -230,6 +243,46 @@ counts! {
     /// Constants copied for a list, and their bytes.
     beside,
     beside_bytes,
+    /// What draws and dispatches had to set in their list, and what was there already ([`Counts::of_draws`]).
+    pipeline_set,
+    pipeline_there,
+    signature_set,
+    signature_there,
+    arguments_set,
+    arguments_there,
+    constants_set,
+    constants_there,
+    fixed_set,
+    fixed_there,
+    vertices_set,
+    vertices_there,
+    targets_set,
+    targets_there,
+}
+
+impl Counts {
+    /// The numbers of the line of draw counts, in its order.
+    fn of_draws(&self) -> [u64; DRAW_COUNTS] {
+        [
+            &self.draws,
+            &self.dispatches,
+            &self.pipeline_set,
+            &self.pipeline_there,
+            &self.signature_set,
+            &self.signature_there,
+            &self.arguments_set,
+            &self.arguments_there,
+            &self.constants_set,
+            &self.constants_there,
+            &self.fixed_set,
+            &self.fixed_there,
+            &self.vertices_set,
+            &self.vertices_there,
+            &self.targets_set,
+            &self.targets_there,
+        ]
+        .map(|v| v.load(Relaxed))
+    }
 }
 
 impl Renderer {
@@ -295,6 +348,9 @@ impl Renderer {
             ends: Ends::default(),
             counts: Counts::default(),
             whys: Mutex::default(),
+            draw_counts: std::env::var_os("SUSPECT_NATIVE_DRAW_COUNTS")
+                .is_some_and(|v| v == "1")
+                .then(|| Mutex::new(DrawCounts { since: Instant::now(), frames: 0, then: [0; DRAW_COUNTS] })),
         })
     }
 
@@ -398,6 +454,7 @@ impl Renderer {
 
     /// The engine ended a frame. What is given back by the number of frames goes on if it counts ([`super::ends`]).
     pub(crate) fn frame(&self) {
+        self.log_draw_counts();
         super::card::look();
         rr::frame();
         if !self.ends.frame(Instant::now(), |when| self.lists.through(when)) {
@@ -410,6 +467,28 @@ impl Renderer {
         self.textures.frame();
         self.views.frame();
         self.rays.frame();
+    }
+
+    /// Counts a frame for the line of draw counts, and logs that line when it is due.
+    fn log_draw_counts(&self) {
+        let Some(last) = &self.draw_counts else { return };
+        let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
+        last.frames += 1;
+        let long = last.since.elapsed();
+        if long < DRAW_COUNTS_EVERY {
+            return;
+        }
+        let now = self.counts.of_draws();
+        let since: [u64; DRAW_COUNTS] = std::array::from_fn(|i| now[i] - last.then[i]);
+        let [draws, dispatches, p, p_there, s, s_there, a, a_there, c, c_there, f, f_there, v, v_there, t, t_there] = since;
+        tracing::info!(
+            "PC renderer: draw counts over {:.1} s and {} frames: {draws} draws, {dispatches} dispatches; set / there already (skipped): pipeline states \
+             {p} / {p_there}, root signatures {s} / {s_there}, root arguments {a} / {a_there}, root constants {c} / {c_there}, fixed state {f} / {f_there}, \
+             vertex buffers {v} / {v_there}, render targets {t} / {t_there}",
+            long.as_secs_f64(),
+            last.frames
+        );
+        *last = DrawCounts { since: Instant::now(), frames: 0, then: now };
     }
 
     pub(crate) fn line(&self) -> String {
@@ -1590,9 +1669,12 @@ impl Recorder {
                 list.OMSetRenderTargets(colours, (colours != 0).then_some(handles.as_ptr()), false, depth.as_ref().map(std::ptr::from_ref));
             }
             self.targets_of = Some((views, colours));
+            self.tally.targets_set += 1;
             if rr::on() {
                 rr::targets(&formats[..colours as usize], &self.bound, r.space.frames());
             }
+        } else {
+            self.tally.targets_there += 1;
         }
         self.tracker.bind(&self.bound);
         Ok(())
@@ -1608,6 +1690,9 @@ impl Recorder {
                 self.fixed.viewport = Some(viewport);
                 let [x, y, w, h, from, to] = viewport.map(f32::from_bits);
                 list.RSSetViewports(&[D3D12_VIEWPORT { TopLeftX: x, TopLeftY: y, Width: w, Height: h, MinDepth: from, MaxDepth: to }]);
+                self.tally.fixed_set += 1;
+            } else {
+                self.tally.fixed_there += 1;
             }
             let [x, y, w, h, ..] = viewport.map(f32::from_bits);
             let scissor = engine::scissor(ctx!(self, at::SCISSOR), [x, y, w, h]);
@@ -1615,21 +1700,33 @@ impl Recorder {
                 self.fixed.scissor = Some(scissor);
                 let [left, top, right, bottom] = scissor;
                 list.RSSetScissorRects(&[RECT { left, top, right, bottom }]);
+                self.tally.fixed_set += 1;
+            } else {
+                self.tally.fixed_there += 1;
             }
             let blend: [u32; 4] = ctx!(self, at::BLEND_FACTOR);
             if self.fixed.blend != Some(blend) {
                 self.fixed.blend = Some(blend);
                 list.OMSetBlendFactor(Some(&blend.map(f32::from_bits)));
+                self.tally.fixed_set += 1;
+            } else {
+                self.tally.fixed_there += 1;
             }
             let stencil: u32 = ctx!(self, at::STENCIL);
             if self.fixed.stencil != Some(stencil) {
                 self.fixed.stencil = Some(stencil);
                 list.OMSetStencilRef(stencil & 0xff);
+                self.tally.fixed_set += 1;
+            } else {
+                self.tally.fixed_there += 1;
             }
             let bounds = r.engine.depth_bounds(self.ctx).map(f32::to_bits);
             if self.fixed.bounds != Some(bounds) {
                 self.fixed.bounds = Some(bounds);
                 list.OMSetDepthBounds(f32::from_bits(bounds[0]), f32::from_bits(bounds[1]));
+                self.tally.fixed_set += 1;
+            } else {
+                self.tally.fixed_there += 1;
             }
             if let Work::Groups { .. } | Work::Indirect { kind: 3, .. } = work {
                 return Some(work);
@@ -1651,6 +1748,9 @@ impl Recorder {
             if self.fixed.topology != Some(card) {
                 self.fixed.topology = Some(card);
                 list.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY(card));
+                self.tally.fixed_set += 1;
+            } else {
+                self.tally.fixed_there += 1;
             }
             if matches!(work, Work::Indices { .. } | Work::Indirect { kind: 1, .. }) && !matches!(topology, engine::FAN | engine::QUADS) {
                 self.index_buffer(list, ctx!(self, at::INDEX));
@@ -1678,6 +1778,9 @@ impl Recorder {
                     Format: if set.2 { DXGI_FORMAT_R32_UINT } else { DXGI_FORMAT_R16_UINT },
                 };
                 list.IASetIndexBuffer((set.0 != 0).then_some(&raw const view));
+                self.tally.fixed_set += 1;
+            } else {
+                self.tally.fixed_there += 1;
             }
         }
     }
@@ -1714,7 +1817,10 @@ impl Recorder {
             if n != 0 {
                 // SAFETY: views on our stack.
                 unsafe { list.IASetVertexBuffers(0, Some(&views[..n])) };
+                self.tally.vertices_set += 1;
             }
+        } else if n != 0 {
+            self.tally.vertices_there += 1;
         }
     }
 
@@ -1736,10 +1842,16 @@ impl Recorder {
             if self.state != state.as_raw() as usize {
                 self.state = state.as_raw() as usize;
                 made.set(&list);
+                self.tally.pipeline_set += 1;
+            } else {
+                self.tally.pipeline_there += 1;
             }
             if self.sets[n].signature != signature.as_raw() as usize {
                 self.sets[n].anew(signature.as_raw() as usize);
                 if n == 0 { list.SetGraphicsRootSignature(signature) } else { list.SetComputeRootSignature(signature) }
+                self.tally.signature_set += 1;
+            } else {
+                self.tally.signature_there += 1;
             }
         }
         let plan = &made.plan;
@@ -1762,10 +1874,12 @@ impl Recorder {
         let bit = 1u64 << param;
         let set = &mut self.sets[n];
         if set.valid & bit != 0 && set.values[param as usize] == value {
+            self.tally.arguments_there += 1;
             return;
         }
         set.valid |= bit;
         set.values[param as usize] = value;
+        self.tally.arguments_set += 1;
         let handle = D3D12_GPU_DESCRIPTOR_HANDLE { ptr: value };
         // SAFETY: a parameter of the root signature in place, of this kind (the plan is made with it), and a value for it.
         unsafe {
@@ -2315,8 +2429,10 @@ impl Recorder {
             match w.at {
                 WordsAt::Constants { param } => {
                     if self.sets[n].has(param, words) {
+                        self.tally.constants_there += 1;
                         return;
                     }
+                    self.tally.constants_set += 1;
                     if n == 0 {
                         list.SetGraphicsRoot32BitConstants(param, words.len() as u32, words.as_ptr().cast(), 0);
                     } else {
@@ -2325,8 +2441,10 @@ impl Recorder {
                 }
                 WordsAt::View { param } => {
                     if self.sets[n].has(param, words) {
+                        self.tally.constants_there += 1;
                         return;
                     }
+                    self.tally.constants_set += 1;
                     let (at, to) = self.room(256, 256);
                     std::ptr::copy_nonoverlapping(words.as_ptr(), to, words.len());
                     self.set(list, n, param, Kind::Constants, r.views.tables.va + at);
