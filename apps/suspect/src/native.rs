@@ -152,7 +152,7 @@ fn native(game: &Path, console: Option<crate::Console>, beside: &Path, folder: &
         optiscaler::remove(folder)?;
         compat::prepare(folder, &home, &config.cache_dir, &chosen)?;
         if kept("optiscaler").as_deref() == Some("1") && chosen.mode != compat::Mode::Warp {
-            optiscaler::start(folder, &home, crate::title::settings_file(game).as_deref(), chosen.mode == compat::Mode::Vulkan);
+            optiscaler::start(folder, &home, crate::title::settings_file(game).as_deref(), kept("optifg").as_deref(), chosen.mode == compat::Mode::Vulkan);
         }
         driver_cache::before_start(driver_cache::polaris());
     }

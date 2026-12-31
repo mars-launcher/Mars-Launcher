@@ -21,20 +21,13 @@ const why=r=>r.no||(r.x==='new'?'Planned for Mars. Not built yet.':r.own&&V.pc_c
 const ADDON={
  noexcuse:{name:'unofficial FSR 4',native:()=>card.maker==='AMD'&&card.fam==='RDNA 4',can:()=>card.maker==='AMD'&&/RDNA/.test(card.fam),
   lead:"Native FSR 4 frame generation isn't supported on your card.",no:'Unofficial FSR 4 needs a Radeon RX 6000 or newer.',
-  points:['NoExcuse-FG by versodv. It is not from AMD or Mars.','Makes 2x to 6x frames, by its maker\'s account.','Yes downloads the official ZIP (11 MB) from github.com/versodv/noexcuse-fg and runs its setup, which also needs AMD\'s FSR 4.0.2 file.','Its licence allows personal use only. Single-player only.','Not tested in Mars: it may do nothing or crash the game. Choose FSR 3.1 to stop using it.']},
+  points:['NoExcuse-FG by versodv. It is not from AMD or Mars.','Makes 2x to 6x frames, by its maker\'s account.','Yes opens its official download page. Put the files in the noexcuse-fg folder in the Mars folder; its setup also needs AMD\'s FSR 4.0.2 file.','Its licence allows personal use only. Single-player only.','Not tested in Mars: it may do nothing or crash the game. Choose FSR 3.1 to stop using it.']},
  optiscaler:{name:'OptiScaler',native:()=>false,can:()=>card.fam!=='Polaris 20',
-  lead:'XeSS needs OptiScaler, an unofficial add-on.',no:"OptiScaler isn't offered for this card.",
-  points:['OptiScaler is a free open-source add-on. It is not from Mars or Intel.','XeSS makes 3x and 4x only on Intel Arc cards. On other cards it stops at 2x.','Yes downloads its official release (70 MB) from github.com/optiscaler/OptiScaler and puts it beside the game.','Single-player only.','Not tested in Mars: it may do nothing or crash the game. Choose FSR to stop using it.']}};
-ADDON.nukems={name:'OptiScaler',get:'optiscaler',native:()=>ownFrames(),can:()=>card.fam!=='Polaris 20',
- lead:"Native DLSS frame generation isn't supported on your card.",no:'DLSS frame generation needs an NVIDIA RTX 40 or 50.',
- points:['OptiScaler turns a DLSS request into FSR 3 frames. It is a free open-source add-on, not from NVIDIA or Mars.',ADDON.optiscaler.points[2],'Single-player only.','Not tested in Mars: Mars may not offer DLSS to your card even with it, and then this does nothing.']};
+  lead:'This needs OptiScaler, an unofficial add-on.',no:"OptiScaler isn't offered for this card.",
+  points:['OptiScaler is a free open-source add-on. It is not from Mars or Intel.','XeSS makes 3x and 4x only on Intel Arc cards. On other cards it stops at 2x.','Yes opens its official download page. Put the files in the optiscaler folder in the Mars folder.','Single-player only.','Not tested in Mars: it may do nothing or crash the game. Choose FSR to stop using it.']}};
 HOST.addons??={};
-const SAME="Same frames as picking FSR. The game asks for NVIDIA's DLSS frames, OptiScaler catches the request, and AMD's FSR 3 draws them anyway. You gain nothing: pick FSR instead.";
-ADDON.nukems.plain=SAME;ADDON.nukems.points[0]=SAME;
-ADDON.optifg={name:'OptiScaler',get:'optiscaler',native:()=>false,can:()=>card.fam!=='Polaris 20',
- lead:'OptiFG is part of OptiScaler, an unofficial add-on.',no:"OptiScaler isn't offered for this card.",
- plain:'OptiFG is made for games with no frame generation of their own. Mars already has it, so FSR is the better pick.',
- points:['OptiFG guesses extra frames from the upscaler\'s data. Mars already has frame generation, so FSR is the better pick.','It needs the upscaler on. The map, text and on-screen display may flicker or smear.',ADDON.optiscaler.points[2],'Single-player only.','Not tested in Mars: it may do nothing or crash the game. Choose FSR to stop using it.']};
+const SAME="The game asks for NVIDIA's DLSS frames, and AMD's FSR 3 would draw them anyway. You gain nothing over FSR, which Mars already has.";
+ADDON.nukems={name:'FSR',same:true,native:()=>ownFrames(),can:()=>true,lead:'DLSS to FSR 3 makes the same frames as FSR.',no:'',plain:SAME,points:[SAME]};
 const getOf=n=>ADDON[n].get||n;
 /* The warning behind an orange star: drawn above everything, so no list cuts it off. */
 function hint(host,tip,held){tip.popover='manual';
@@ -43,11 +36,11 @@ function hint(host,tip,held){tip.popover='manual';
  host.addEventListener('pointerenter',show);host.addEventListener('pointerleave',hide);host.addEventListener('focus',()=>host.matches(':focus-visible')&&show());host.addEventListener('blur',hide)}
 let ask=null,fetching='';
 const addonOf=(r,o)=>r.addon?.[o]&&ADDON[r.addon[o]],locked=(r,o)=>{const a=addonOf(r,o);return!!a&&!a.native()&&!HOST.addons[getOf(r.addon[o])]},tip=a=>`<b>${a.lead}</b><ul class="more">${a.points.map(t=>`<li>${t}</li>`).join('')}</ul>`;
-function answer(r,o,yes){if(!yes){ask=null;after();return}fetching=getOf(r.addon[o]);list(true);tell('addon',fetching)}
+function answer(r,o,yes){if(!yes){ask=null;after();return}if(addonOf(r,o).same){ask=null;put('frame_generator','FSR');return}fetching=getOf(r.addon[o]);list(true);tell('addon',fetching)}
 function asking(r){const a=addonOf(r,ask.o),d=el('div','ask'),p=el('p','',`${a.lead}${a.can()?'':' '+a.no}`);p.setAttribute('role','status');d.append(p);if(a.plain&&a.can())d.append(el('p','plain',a.plain));
- if(fetching){d.append(el('span','none',`Getting ${a.name}…`));return d}
+ if(fetching){d.append(el('span','none',`Opening the ${a.name} download page…`));return d}
  const b=(t,c,f)=>{const x=el('button',c,t);x.onclick=f;d.append(x)};
- if(a.can()){const q=el('span','q',`Download ${a.name}? <span class="star" tabindex="0" aria-label="About this add-on">*<span class="tip" role="tooltip">${tip(a)}</span></span>`);hint(q.querySelector('.star'),q.querySelector('.tip'));d.append(q);b('Yes','btn yes',()=>answer(r,ask.o,true));b('No','btn',()=>answer(r,ask.o,false))}
+ if(a.can()){const q=el('span','q',`${a.same?'Use FSR instead':`Open the ${a.name} download page`}? <span class="star" tabindex="0" aria-label="About this add-on">*<span class="tip" role="tooltip">${tip(a)}</span></span>`);hint(q.querySelector('.star'),q.querySelector('.tip'));d.append(q);b('Yes','btn yes',()=>answer(r,ask.o,true));b('No','btn',()=>answer(r,ask.o,false))}
  else b('OK','btn',()=>answer(r,ask.o,false));return d}
 /* How the game is drawn is one value, so two modes are never on at once; each switch shows and sets it. */
 const MODES=Object.values(S).filter(r=>r.mode),modes=()=>MODES.forEach(r=>V[r.k]=V.graphics_mode===r.mode?'On':'Off');modes();
@@ -57,7 +50,7 @@ const nv=()=>card.maker==='NVIDIA',shows=r=>{const need=r.x==='nv'||r.tag==='nv'
 const ownFrames=()=>nv()&&/Blackwell|Ada/.test(card.fam),most=()=>{const by=V.frame_generator;
  if(by==='DLSS')return card.fam==='Blackwell'?'6x':'2x';
  if(by==='FSR')return V.fsr_fg_model==='FSR 4'&&card.maker==='AMD'&&/RDNA [23]/.test(card.fam)?'6x':'2x';
- return card.maker==='Intel'&&(by==='XeSS'||V.optifg_model==='XeSS-FG')?'4x':'2x'};
+ return card.maker==='Intel'&&by==='XeSS'?'4x':'2x'};
 /* A multiplier the newly chosen maker can't make goes back to 2x. */
 const fit=()=>{if(parseInt(V.frame_generation)>parseInt(most()))V.frame_generation='2x'};
 const choices=r=>r.k==='upscaler'?(nv()?r.c:r.c.filter(c=>c!=='DLSS')):r.k==='frame_generation'?r.c.slice(0,parseInt(most())):r.k==='dlss_fg_model'?[ownFrames()?'DLSS':'DLSS to FSR 3']:r.c;
@@ -71,7 +64,7 @@ const PRE={'Ultra performance':{console:'Series S',upscaler_mode:'Performance',r
 const inPreset=new Set(Object.values(PRE).flatMap(Object.keys));
 function put(k,v){if(fetching&&locked(S[k],v))return;
  if(locked(S[k],v)){ask={k,o:v};if(page!=='settings'){go('settings');setTab(S[k].tab)}pickRow(k);list(true);$('#list .ask')?.scrollIntoView({block:'nearest'});return}
- if(ask?.k===k)ask=null;if(V[k]===v){list(true);return}const m=S[k].mode;if(m){V.graphics_mode=v==='On'?m:'native';modes();if(v==='On')tell('check',m)}V[k]=v;if(k==='picture_preset'&&PRE[v])Object.assign(V,PRE[v]);else if(inPreset.has(k))V.picture_preset='Custom';after()}
+ if(ask?.k===k)ask=null;if(V[k]===v){list(true);return}if(addonOf(S[k],v)===ADDON.optiscaler)V.optiscaler='On';if(k==='optifg'&&v!=='Off')V.frame_generation='Off';const m=S[k].mode;if(m){V.graphics_mode=v==='On'?m:'native';modes();if(v==='On')tell('check',m)}V[k]=v;if(k==='picture_preset'&&PRE[v])Object.assign(V,PRE[v]);else if(inPreset.has(k))V.picture_preset='Custom';after()}
 function after(){fit();list(true);info();dock();bar();if(page==='card')sets()}
 
 /* ---------- what settings cost ----------

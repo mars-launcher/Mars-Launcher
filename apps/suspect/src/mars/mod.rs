@@ -124,14 +124,17 @@ impl Mars {
         let players = profiles::load(&self.files.data).len();
         let player = if players > 1 { format!("{players} players") } else { "Main save".to_owned() };
         format!(
-            "{{v:{{{}}},card:{card},found:null,cache:null,warm:null,save:{},mouse:{},player:{},modes:{},rage:{{rows:[{}],less:{}}}}}",
+            "{{v:{{{}}},card:{card},found:null,cache:null,warm:null,save:{},mouse:{},player:{},modes:{},rage:{{rows:[{}],less:{}}},addons:{{noexcuse:{},optiscaler:{}}}}}",
             kept.join(","),
             saves::has(&self.files.data),
             self.files.truekeys.is_file(),
             quoted(&player),
             self.modes(),
             crate::native::rage::rows().map(quoted).collect::<Vec<_>>().join(","),
-            self.guard().less(None)
+            self.guard().less(None),
+            // (Whether the player has put each add-on into its folder.)
+            self.home.join("noexcuse-fg").join("amd_fidelityfx_framegeneration_dx12.dll").is_file(),
+            self.home.join("optiscaler").join("OptiScaler.dll").is_file()
         )
     }
 
@@ -296,12 +299,20 @@ fn hear(text: &str) {
             format!("MARS.wiped({freed},{},{why})", mars.shaders())
         })),
         "look" => beside(Box::new(|| format!("MARS.found({})", mars.look()))),
-        // Its licence does not let Mars carry it: the person gets it from its makers. The address is fixed here, not the page's.
-        "noexcuse" => {
+        // Their licences do not let Mars carry them: the person gets them from their makers. The addresses are fixed here, not the page's.
+        "addon" => {
             use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
             use windows::core::w;
+            let (name, folder, address) = match lines.next() {
+                Some("noexcuse") => ("noexcuse", "noexcuse-fg", w!("https://github.com/versodv/noexcuse-fg/releases/latest")),
+                Some("optiscaler") => ("optiscaler", "optiscaler", w!("https://github.com/optiscaler/OptiScaler/releases/latest")),
+                _ => return,
+            };
+            let _ = std::fs::create_dir_all(mars.home.join(folder));
             // SAFETY: fixed strings; no window of ours is handed over.
-            unsafe { ShellExecuteW(None, w!("open"), w!("https://github.com/versodv/noexcuse-fg/releases/latest"), None, None, SW_SHOWNORMAL) };
+            unsafe { ShellExecuteW(None, w!("open"), address, None, None, SW_SHOWNORMAL) };
+            let says = format!("The download page is open. Put the files in the {folder} folder in {}, then start Mars again.", mars.home.display());
+            pen.run(format!("MARS.added({},{})", quoted(name), quoted(&says)));
         }
         "copy" => {
             let Some(id) = lines.next().and_then(|id| id.parse::<usize>().ok()) else { return };

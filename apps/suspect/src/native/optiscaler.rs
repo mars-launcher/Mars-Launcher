@@ -61,11 +61,54 @@ fn noexcuse(home: &Path, settings: Option<&Path>) -> Vec<PathBuf> {
     [FRAMES, "rdna3_mlfg.ini", "fsr402_core.dll"].iter().map(|name| folder.join(name)).filter(|path| path.is_file()).collect()
 }
 
+/// First in a settings file of OptiScaler's whose `[FrameGen]` Mars wrote.
+const OURS: &str = "; Mars set [FrameGen] below\r\n";
+
+/// `ini` with OptiScaler making frames for `out` from the upscaler's picture; `None` takes that back.
+fn frames(ini: &str, out: Option<&str>) -> String {
+    let ours = ini.strip_prefix(OURS);
+    if out.is_none() && ours.is_none() {
+        return ini.to_owned();
+    }
+    let mut here = false;
+    let body: String = ours.unwrap_or(ini).split_inclusive('\n').map(|line| {
+        let text = line.trim_end();
+        if text.starts_with('[') {
+            here = text == "[FrameGen]";
+        }
+        let Some((key @ ("Enabled" | "FGInput" | "FGOutput"), _)) = text.split_once('=').filter(|_| here) else { return line.to_owned() };
+        let value = match (out, key) {
+            (None, _) => "auto",
+            (_, "Enabled") => "true",
+            (_, "FGInput") => "upscaler",
+            (Some(out), _) => out,
+        };
+        format!("{key}={value}{}", &line[text.len()..])
+    }).collect();
+    if out.is_some() { format!("{OURS}{body}") } else { body }
+}
+
+/// Which frames OptiScaler is to make: what the OptiFG row says, else `XeSS`'s if those are picked, which the game makes none of itself.
+fn asked_frames<'a>(settings: Option<&Path>, optifg: Option<&'a str>) -> Option<&'a str> {
+    let kept = |key: &str| settings.and_then(|file| suspect_hle::settings::layer_value(file, key));
+    let xess = kept("frame_generator").as_deref() == Some("xess") && kept("frame_generation").as_deref() != Some("off");
+    optifg.filter(|out| matches!(*out, "fsrfg" | "xefg")).or_else(|| xess.then_some("xefg"))
+}
+
 /// Puts OptiScaler there. What goes wrong is said and leaves the game without it.
-pub(super) fn start(native: &Path, home: &Path, settings: Option<&Path>, vulkan: bool) {
+pub(super) fn start(native: &Path, home: &Path, settings: Option<&Path>, optifg: Option<&str>, vulkan: bool) {
     let proxy = if vulkan { "winmm.dll" } else { "dxgi.dll" };
     match put(native, &home.join("optiscaler"), proxy, &noexcuse(home, settings)) {
-        Ok(()) => println!("native         OptiScaler: beside the game's program as {proxy}"),
+        Ok(()) => {
+            println!("native         OptiScaler: beside the game's program as {proxy}");
+            let file = native.join(INI);
+            if let Ok(old) = std::fs::read_to_string(&file) {
+                let new = frames(&old, asked_frames(settings, optifg));
+                if new != old && let Err(why) = std::fs::write(&file, new) {
+                    println!("native         OptiScaler's frame generation was not set: {why}");
+                }
+            }
+        }
         Err(why) => println!("native         OptiScaler is not used: {why:#}"),
     }
 }
@@ -111,6 +154,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn frames_are_set_and_taken_back() {
+        let ini = "[Upscalers]\r\nEnabled=auto\r\n[FrameGen]\r\nEnabled=auto\r\nFGInput=auto\r\nFGOutput=auto\r\n";
+        let on = frames(ini, Some("xefg"));
+        assert!(on.ends_with("[Upscalers]\r\nEnabled=auto\r\n[FrameGen]\r\nEnabled=true\r\nFGInput=upscaler\r\nFGOutput=xefg\r\n"), "{on}");
+        assert_eq!(frames(&on, Some("xefg")), on);
+        assert_eq!(frames(&on, None), ini);
+        assert_eq!(frames(ini, None), ini);
+    }
+
+    #[test]
     fn it_comes_and_goes_and_leaves_what_is_not_its() {
         let place = tempfile::tempdir().unwrap();
         let (home, native) = (place.path().join("home"), place.path().join("native"));
@@ -127,7 +180,7 @@ mod tests {
         assert!(home.join("noexcuse-fg").join(README).is_file() && home.join("optiscaler").join(README).is_file());
         let says = |name: &str| std::fs::read_to_string(native.join(name)).ok();
 
-        start(&native, &home, Some(&home.join("settings.ini")), false);
+        start(&native, &home, Some(&home.join("settings.ini")), None, false);
         assert_eq!([says("dxgi.dll"), says(FRAMES), says("libxess.dll")], ["opti", "noexcuse", "another's"].map(|s| Some(s.to_owned())));
         assert_eq!(says("setup_windows.bat"), None);
         // (The instructions stay in their folder.)
@@ -137,11 +190,11 @@ mod tests {
         assert_eq!([says(INI), says("libxess.dll")], ["opti", "another's"].map(|s| Some(s.to_owned())));
 
         // Without the setting it is OptiScaler's own, and ReShade's dxgi.dll keeps its place.
-        start(&native, &home, None, false);
+        start(&native, &home, None, None, false);
         assert_eq!(says(FRAMES).as_deref(), Some("opti"));
         remove(&native).unwrap();
         std::fs::write(native.join("dxgi.dll"), "ReShade").unwrap();
-        start(&native, &home, None, false);
+        start(&native, &home, None, None, false);
         assert_eq!([says("dxgi.dll"), says(FRAMES)], [Some("ReShade".to_owned()), None]);
     }
 }
