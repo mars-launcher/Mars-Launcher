@@ -328,7 +328,7 @@ pub enum Light {
     Ares,
     Bounce,
     Contact,
-    /// Auto quality: Ares goes a level down while frames are slower than so many a second; 0: not.
+    /// Auto quality: Ares goes a level down, then edge shading up, while frames are slower than so many a second; 0: not.
     Auto,
     /// Variable rate shading towards the edges of the picture: 0 off, 1 low, 2 medium, 3 high.
     Coarse,
@@ -1240,7 +1240,7 @@ pub const SETTINGS: &[Setting] = &[
         key: "auto_quality",
         page: Page::Picture,
         label: "Auto quality target",
-        about: "With Ares: while the game makes fewer frames a second than this, Ares goes a level down, and comes back when there is room. Never below Performance. Off: Ares stays as chosen. Without ray tracing only.",
+        about: "While the game makes fewer frames a second than this, Ares goes a level down (never below Performance), then edge shading goes a level up. Both come back when there is room. Off: all stays as chosen.",
         target: Target::Light(Light::Auto),
         choices: &[c("off", 0.0), c("30", 30.0), c("40", 40.0), c("60", 60.0)],
         when: When::Now,

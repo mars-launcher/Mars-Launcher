@@ -130,6 +130,11 @@ pub(crate) fn set(of: Light, value: Option<f64>) {
     to.store(value.to_bits(), Relaxed);
 }
 
+/// The frames a second auto quality wants; 0: none.
+pub(crate) fn auto_target() -> f32 {
+    f32::from_bits(CHOICES.auto.load(Relaxed))
+}
+
 /// Of one moment.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Wanted {
@@ -552,7 +557,7 @@ impl Recorder {
     /// [`ares`] writes the light of the picture in the place of [`Part::Raise`]. Whether it did: it wants the camera the engine's program has.
     unsafe fn light_near(&mut self, list: &ID3D12GraphicsCommandList7, pipe: Pipe, plan: &Plan, (depth, image): (&Seen, &Seen), size: [u32; 2], wanted: &Wanted) -> bool {
         let mut wanted = wanted.ares();
-        wanted.tier = governor::tier(wanted.tier, f32::from_bits(CHOICES.auto.load(Relaxed)));
+        wanted.tier = governor::tier(wanted.tier, auto_target());
         if wanted.tier == Tier::Off {
             return false;
         }

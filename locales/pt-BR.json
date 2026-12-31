@@ -808,7 +808,7 @@
         "look.start.ares_contact.label": "Ares: sombras de contato",
         "look.start.ares_contact.about": "Quão escuros são os cantos e o chão sob as coisas. Só com Ares.",
         "look.start.auto_quality.label": "Meta de qualidade automática",
-        "look.start.auto_quality.about": "Enquanto o jogo fizer menos quadros por segundo, o Ares desce um nível e volta quando houver folga. Só com o Ares. Nunca abaixo de Performance.",
+        "look.start.auto_quality.about": "Enquanto o jogo fizer menos quadros por segundo, o Ares desce um nível (nunca abaixo de Performance) e depois o sombreamento das bordas sobe um nível. Os dois voltam quando houver folga.",
         "look.start.ares.performance": "desempenho",
         "look.start.ares.balanced": "equilibrado",
         "look.start.ares.quality": "qualidade",

@@ -809,7 +809,7 @@
         "look.start.ares_contact.label": "Ares: temas gölgeleri",
         "look.start.ares_contact.about": "Köşelerin ve şeylerin altındaki zeminin ne kadar koyu olduğu. Yalnızca Ares ile.",
         "look.start.auto_quality.label": "Otomatik kalite hedefi",
-        "look.start.auto_quality.about": "Oyun saniyede bundan az kare üretirken Ares bir kademe iner, pay olunca geri gelir. Yalnızca Ares ile. Performance altına inmez.",
+        "look.start.auto_quality.about": "Oyun saniyede bundan az kare üretirken Ares bir kademe iner (Performance altına inmez), sonra kenar gölgelendirme bir kademe artar. Pay olunca ikisi de geri gelir.",
         "look.start.ares.performance": "performans",
         "look.start.ares.balanced": "dengeli",
         "look.start.ares.quality": "kalite",

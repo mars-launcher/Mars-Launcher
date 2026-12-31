@@ -812,7 +812,7 @@
         "look.start.ares_contact.label": "Ares : ombres de contact",
         "look.start.ares_contact.about": "À quel point les coins et le sol sous les objets sont sombres. Seulement avec Ares.",
         "look.start.auto_quality.label": "Objectif de qualité auto",
-        "look.start.auto_quality.about": "Tant que le jeu fait moins d'images par seconde, Ares descend d'un niveau, et remonte quand il y a de la marge. Avec Ares seulement. Jamais sous Performance.",
+        "look.start.auto_quality.about": "Tant que le jeu fait moins d'images par seconde, Ares descend d'un niveau (jamais sous Performance), puis l'ombrage des bords monte d'un niveau. Les deux reviennent quand il y a de la marge.",
         "look.start.ares.performance": "performance",
         "look.start.ares.balanced": "équilibré",
         "look.start.ares.quality": "qualité",

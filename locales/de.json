@@ -812,7 +812,7 @@
         "look.start.ares_contact.label": "Ares: Kontaktschatten",
         "look.start.ares_contact.about": "Wie dunkel Ecken und der Boden unter Dingen sind. Nur mit Ares.",
         "look.start.auto_quality.label": "Ziel für Auto-Qualität",
-        "look.start.auto_quality.about": "Solange das Spiel weniger Bilder pro Sekunde macht, geht Ares eine Stufe herunter und kommt zurück, wenn Luft ist. Nur mit Ares. Nie unter „Performance“.",
+        "look.start.auto_quality.about": "Solange das Spiel weniger Bilder pro Sekunde macht, geht Ares eine Stufe herunter (nie unter „Performance“), danach das Randshading eine Stufe hoch. Beides kommt zurück, wenn Luft ist.",
         "look.start.ares.performance": "Leistung",
         "look.start.ares.balanced": "ausgewogen",
         "look.start.ares.quality": "Qualität",

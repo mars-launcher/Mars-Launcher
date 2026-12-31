@@ -20,10 +20,24 @@ use crate::render::rr;
 
 /// 0 off, 1 low, 2 medium, 3 high.
 static LEVEL: AtomicU32 = AtomicU32::new(0);
+/// Levels over [`LEVEL`] that auto quality adds ([`crate::render::governor`]).
+static MORE: AtomicU32 = AtomicU32::new(0);
+/// The card was asked, and it cannot.
+static CANNOT: AtomicBool = AtomicBool::new(false);
 
 /// The player chooses (nothing: off).
 pub(crate) fn set(level: Option<f64>) {
     LEVEL.store(level.map_or(0, |l| l.clamp(0.0, 3.0) as u32), Relaxed);
+}
+
+/// The levels there are over the player's choice.
+pub(crate) fn room() -> u8 {
+    if CANNOT.load(Relaxed) { 0 } else { 3u32.saturating_sub(LEVEL.load(Relaxed)) as u8 }
+}
+
+/// Auto quality adds so many levels. The player's choice stays as it is.
+pub(crate) fn more(levels: u32) {
+    MORE.store(levels, Relaxed);
 }
 
 /// How far from the middle every pixel is shaded, in half widths and half heights of the picture.
@@ -139,6 +153,7 @@ impl Vrs {
             let known = unsafe { device.CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS6, (&raw mut said).cast(), size_of_val(&said) as u32) }.is_ok();
             let tile = if known && said.VariableShadingRateTier.0 >= D3D12_VARIABLE_SHADING_RATE_TIER_2.0 { said.ShadingRateImageTileSize } else { 0 };
             if tile == 0 {
+                CANNOT.store(true, Relaxed);
                 tracing::info!("PC renderer: coarse shading: this card has no variable rate shading of tier 2: every pixel is shaded");
             }
             tile
@@ -280,7 +295,7 @@ pub(super) struct Coarse {
 impl Recorder {
     /// For the targets just bound, seen in `formats` (the colours): their picture of rates. None: every pixel of theirs is shaded.
     pub(super) fn coarse_for(&self, formats: &[u32]) -> Option<Coarse> {
-        let level = LEVEL.load(Relaxed);
+        let level = (LEVEL.load(Relaxed) + MORE.load(Relaxed)).min(3);
         if level == 0 || self.compute_queue || formats.is_empty() {
             return None;
         }

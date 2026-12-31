@@ -812,7 +812,7 @@
         "look.start.ares_contact.label": "Ares 接触阴影",
         "look.start.ares_contact.about": "角落和物体下方地面有多暗。仅在启用 Ares 时有效。",
         "look.start.auto_quality.label": "自动画质目标",
-        "look.start.auto_quality.about": "当游戏每秒帧数低于此值时，Ares 降低一级，有余量时恢复。仅适用于 Ares。最低降到 Performance。",
+        "look.start.auto_quality.about": "当游戏每秒帧数低于此值时，Ares 降低一级（最低到 Performance），然后边缘着色提高一级。有余量时两者都恢复。",
         "look.start.ares.performance": "性能",
         "look.start.ares.balanced": "平衡",
         "look.start.ares.quality": "质量",

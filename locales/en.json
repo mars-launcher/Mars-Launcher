@@ -845,7 +845,7 @@
         "look.start.ares_contact.label": "Ares contact shadows",
         "look.start.ares_contact.about": "How dark corners are, and the ground under things. Only with Ares.",
         "look.start.auto_quality.label": "Auto quality target",
-        "look.start.auto_quality.about": "While the game makes fewer frames a second than this, Ares goes a level down, and comes back when there is room. Only with Ares. Never below Performance.",
+        "look.start.auto_quality.about": "While the game makes fewer frames a second than this, Ares goes a level down (never below Performance), then edge shading goes a level up. Both come back when there is room.",
         "look.start.ares.performance": "performance",
         "look.start.ares.balanced": "balanced",
         "look.start.ares.quality": "quality",
