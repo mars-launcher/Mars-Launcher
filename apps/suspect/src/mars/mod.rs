@@ -65,11 +65,57 @@ pub(crate) fn show(game: &Path) -> Result<()> {
     let mars = MARS.get_or_init(|| Mars { game: game.to_owned(), native, pipelines, vulkan, home, files, found: Mutex::new(Vec::new()) });
 
     std::fs::create_dir_all(&own)?;
+    if let Some(desktop) = desktop()
+        && let Err(why) = shortcut(&std::env::current_exe()?, &desktop, &own.join("shortcut-made"))
+    {
+        eprintln!("no desktop shortcut: {why:#}");
+    }
     let page = own.join("mars.html");
     std::fs::write(&page, whole(&mars.host())).with_context(|| page.display().to_string())?;
     let shown = window::open("Mars", &page, &own.join("web"), hear);
     WORKS.finish();
     shown
+}
+
+/// The player's desktop, wherever Windows has it (OneDrive moves it).
+fn desktop() -> Option<PathBuf> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{FOLDERID_Desktop, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+    // SAFETY: a plain query; the path is ours to free.
+    unsafe {
+        let path = SHGetKnownFolderPath(&FOLDERID_Desktop, KF_FLAG_DEFAULT, None).ok()?;
+        let folder = path.to_string().ok().map(PathBuf::from);
+        CoTaskMemFree(Some(path.0.cast_const().cast()));
+        folder
+    }
+}
+
+/// A shortcut to this program on the desktop, made once: one that was deleted stays deleted, and one of the same
+/// name is left as it is. `made`: the file that says it was done.
+fn shortcut(exe: &Path, desktop: &Path, made: &Path) -> Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, IPersistFile};
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    use windows_core::{Interface, PCWSTR};
+    if made.exists() {
+        return Ok(());
+    }
+    let link = desktop.join("Mars.lnk");
+    if !link.exists() {
+        let wide = |path: &Path| path.as_os_str().encode_wide().chain([0]).collect::<Vec<u16>>();
+        let (target, folder, file) = (wide(exe), wide(exe.parent().context("this program's folder")?), wide(&link));
+        // SAFETY: plain COM calls, with texts that end in zero and outlive them.
+        unsafe {
+            // (The window does this too, later: a second time is no error.)
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+            let shell: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+            shell.SetPath(PCWSTR(target.as_ptr()))?;
+            shell.SetWorkingDirectory(PCWSTR(folder.as_ptr()))?;
+            shell.cast::<IPersistFile>()?.Save(PCWSTR(file.as_ptr()), true)?;
+        }
+    }
+    std::fs::write(made, "")?;
+    Ok(())
 }
 
 /// What the launcher keeps for itself under a key (`mars.ini`). `data`: the title's folder.
@@ -495,5 +541,21 @@ mod tests {
             seen += 1;
         }
         assert!(seen > 150, "{seen}");
+    }
+}
+
+#[cfg(test)]
+mod shortcut_tests {
+    #[test]
+    fn a_desktop_shortcut_is_made_once() {
+        let folder = std::env::temp_dir().join(format!("mars-shortcut-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let (exe, made, link) = (std::env::current_exe().unwrap(), folder.join("made"), folder.join("Mars.lnk"));
+        super::shortcut(&exe, &folder, &made).unwrap();
+        assert!(link.is_file() && made.is_file());
+        std::fs::remove_file(&link).unwrap();
+        super::shortcut(&exe, &folder, &made).unwrap();
+        assert!(!link.exists(), "one that was deleted stays deleted");
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }
