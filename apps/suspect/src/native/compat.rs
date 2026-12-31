@@ -131,6 +131,18 @@ pub(crate) fn shaders(cache: &Path) -> PathBuf {
 }
 
 /// Has the mode's files beside the game's program, and no other's. Before every start; the game must not run.
+/// The Vulkan mode falls back to Windows' own Direct3D 12 when this PC cannot play in it; the answer is why it did.
+/// (The card or why not is `ask`'s; it is asked only when the mode's files are all there.)
+pub(crate) fn or_native(chosen: &mut Chosen, home: &Path, ask: impl FnOnce() -> Result<(), String>) -> Option<String> {
+    if chosen.mode != Mode::Vulkan {
+        return None;
+    }
+    let missing = missing(home, chosen.mode);
+    let why = if missing.is_empty() { ask().err()? } else { format!("its files are not there: {}", missing.join(", ")) };
+    chosen.mode = Mode::Native;
+    Some(why)
+}
+
 pub(crate) fn prepare(native: &Path, home: &Path, cache: &Path, chosen: &Chosen) -> Result<()> {
     restore(native)?;
     let mode = chosen.mode;
@@ -242,6 +254,17 @@ mod tests {
         fn says(&self, name: &str) -> String {
             std::fs::read_to_string(self.native().join(name)).unwrap()
         }
+    }
+
+    #[test]
+    fn vulkan_that_cannot_be_played_in_falls_back_to_direct3d() {
+        let place = Place::new();
+        // No files at all: not even asked about.
+        let mut chosen = Chosen { mode: Mode::Vulkan, vendor: None, device: None };
+        let why = or_native(&mut chosen, &place.home(), || panic!("asked"));
+        assert_eq!((chosen.mode, why.is_some()), (Mode::Native, true));
+        // The default is left alone.
+        assert_eq!(or_native(&mut chosen, &place.home(), || panic!("asked")), None);
     }
 
     #[test]

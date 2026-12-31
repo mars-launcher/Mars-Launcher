@@ -135,17 +135,20 @@ fn native(game: &Path, console: Option<crate::Console>, beside: &Path, folder: &
     let home = suspect_core::folders::home().context("no folder for Mars")?;
     // By whose Direct3D 12 the game draws, and that this mode's files, and no other's, lie beside its program. (One that runs has its own already.)
     let kept = |key: &str| crate::mars::kept(crate::title::settings_file(game)?.parent()?, key);
-    let chosen = compat::Chosen::read(kept);
+    let mut chosen = compat::Chosen::read(kept);
     let rage = rage::told(kept);
     println!("native         Rage Mode: {}", rage.as_deref().unwrap_or("off"));
     if !runs(&program) {
         std::fs::create_dir_all(folder)?;
+        let mut card = String::new();
+        let fell = compat::or_native(&mut chosen, &home, || compat::vulkan::ask().map(|found| card = found));
+        match fell {
+            Some(why) => println!("native         the Vulkan renderer does not work on this PC ({why}): playing with Direct3D 12"),
+            None if chosen.mode == compat::Mode::Vulkan => println!("native         Vulkan mode: {card}"),
+            None => {}
+        }
         compat::prepare(folder, &home, &config.cache_dir, &chosen)?;
         driver_cache::before_start(driver_cache::polaris());
-        if chosen.mode == compat::Mode::Vulkan {
-            let card = compat::vulkan::ask().map_err(|why| anyhow::anyhow!("the Vulkan mode does not work on this PC: {why}. Turn it off in the launcher's settings"))?;
-            println!("native         Vulkan mode: {card}");
-        }
     }
     let cvv = cvv && chosen.mode == compat::Mode::Native;
     let card = card::ask(cvv, chosen.mode, folder)?;
