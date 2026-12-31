@@ -801,6 +801,8 @@
         "look.start.ares_bounce.about": "Ile światła jasne rzeczy oddają temu, co stoi obok. Tylko z Ares.",
         "look.start.ares_contact.label": "Ares: cienie kontaktowe",
         "look.start.ares_contact.about": "Jak ciemne są kąty i podłoże pod rzeczami. Tylko z Ares.",
+        "look.start.auto_quality.label": "Cel automatycznej jakości",
+        "look.start.auto_quality.about": "Dopóki gra robi mniej klatek na sekundę, Ares schodzi o poziom niżej i wraca, gdy jest zapas. Tylko z Ares.",
         "look.start.ares.performance": "wydajność",
         "look.start.ares.balanced": "zrównoważony",
         "look.start.ares.quality": "jakość",

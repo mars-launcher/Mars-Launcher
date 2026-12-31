@@ -802,6 +802,8 @@
         "look.start.ares_bounce.about": "Quanta luce le cose chiare mandano a ciò che sta accanto. Solo con Ares.",
         "look.start.ares_contact.label": "Ares: ombre di contatto",
         "look.start.ares_contact.about": "Quanto sono scuri gli angoli e il terreno sotto le cose. Solo con Ares.",
+        "look.start.auto_quality.label": "Obiettivo qualità automatica",
+        "look.start.auto_quality.about": "Finché il gioco fa meno fotogrammi al secondo, Ares scende di un livello e risale quando c'è margine. Solo con Ares.",
         "look.start.ares.performance": "prestazioni",
         "look.start.ares.balanced": "bilanciato",
         "look.start.ares.quality": "qualità",
