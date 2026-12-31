@@ -440,8 +440,9 @@ impl Ares {
             self.hears(clock, picture);
         }
         // (By then the mean has settled. Now and again, as it goes by the place and the tier.)
-        if passes.narrow && picture % 3600 == 600 && let Some(ms) = self.cost() {
-            tracing::info!("Ares: waves of 32, {:?}, {}x{}: {ms:.3} ms a picture on the card", wanted.tier, size[0], size[1]);
+        if picture % 3600 == 600 && let Some(ms) = self.cost() {
+            let waves = if passes.narrow { "waves of 32" } else { "waves as the driver picks" };
+            tracing::info!("Ares: {waves}, {:?}, {}x{}: {ms:.3} ms a picture on the card", wanted.tier, size[0], size[1]);
         }
         // SAFETY: a list with the views' heap; the engine's program has just used what the two slots show, in the layouts they need; buffers and programs
         // that live as long as the renderer.
