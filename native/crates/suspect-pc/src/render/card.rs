@@ -117,6 +117,13 @@ impl Can {
     }
 }
 
+/// Compute programs that ask for waves of 32 lanes can be made on the device (`[WaveSize(32)]`). AMD's cards before RDNA have 64 and no other.
+pub(super) fn waves_of_32(device: &ID3D12Device) -> bool {
+    // SAFETY: a plain query with the structure it is for.
+    let said: D3D12_FEATURE_DATA_D3D12_OPTIONS1 = unsafe { asked(device, D3D12_FEATURE_D3D12_OPTIONS1) };
+    said.WaveOps.as_bool() && (said.WaveLaneCountMin..=said.WaveLaneCountMax).contains(&32)
+}
+
 /// How much of ray tracing a device has (`D3D12_RAYTRACING_TIER_…`): from 1.1 on ordinary programs trace, from 1.0 on it builds structures.
 pub(super) fn rays_of(device: &ID3D12Device) -> i32 {
     // SAFETY: a plain query with the structure it is for.

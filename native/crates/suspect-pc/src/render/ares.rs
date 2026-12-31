@@ -175,6 +175,22 @@ const CODE: [&[u8]; 6] = [
     include_bytes!("../../shaders/ares_raise.dxil"),
     include_bytes!("../../shaders/ares_keep.dxil"),
 ];
+/// The same programs, asked to run 32 lanes at a time ([`narrow`]).
+const CODE_32: [&[u8]; 6] = [
+    include_bytes!("../../shaders/ares_look_32.dxil"),
+    include_bytes!("../../shaders/ares_trace_32.dxil"),
+    include_bytes!("../../shaders/ares_settle_32.dxil"),
+    include_bytes!("../../shaders/ares_smooth_32.dxil"),
+    include_bytes!("../../shaders/ares_raise_32.dxil"),
+    include_bytes!("../../shaders/ares_keep_32.dxil"),
+];
+
+/// `SUSPECT_NATIVE_ARES_WAVE32=1`: a trial, to be measured. A driver chooses the size of the waves by itself; this takes the choice from it.
+fn narrow() -> bool {
+    static ASKED: OnceLock<bool> = OnceLock::new();
+    *ASKED.get_or_init(|| std::env::var("SUSPECT_NATIVE_ARES_WAVE32").is_ok_and(|v| matches!(v.trim(), "1" | "on")))
+}
+
 const WORDS: usize = 40;
 /// Words of memory for each point of half the picture (`shaders/ares.hlsl`, `memory`).
 const OF_A_POINT: u64 = 12;
@@ -184,6 +200,8 @@ const SENT: u32 = 2;
 struct Passes {
     signature: ID3D12RootSignature,
     parts: Vec<ID3D12PipelineState>,
+    /// They are those of [`CODE_32`].
+    narrow: bool,
 }
 
 /// Memory for pictures up to some size. A larger one gets new memory, and lists of before may still use the old: it stays until the end, which is a handful
@@ -294,9 +312,26 @@ pub(super) fn bytes_for(size: [u32; 2]) -> u64 {
 
 impl Passes {
     fn new(device: &ID3D12Device) -> Result<Passes, String> {
+        if narrow() {
+            if !super::card::waves_of_32(device) {
+                tracing::warn!("Ares: SUSPECT_NATIVE_ARES_WAVE32 is set, but this card has no waves of 32: the usual programs run");
+            } else {
+                match Passes::of(device, &CODE_32, true) {
+                    Ok(passes) => {
+                        tracing::info!("Ares: its programs run in waves of 32 (SUSPECT_NATIVE_ARES_WAVE32)");
+                        return Ok(passes);
+                    }
+                    Err(why) => tracing::warn!("Ares: no programs in waves of 32, the usual ones run: {why}"),
+                }
+            }
+        }
+        Passes::of(device, &CODE, false)
+    }
+
+    fn of(device: &ID3D12Device, code: &[&[u8]; 6], narrow: bool) -> Result<Passes, String> {
         // SAFETY: plain creations; programs of ours, whose root signature stands in each of them.
         unsafe {
-            let signature: ID3D12RootSignature = device.CreateRootSignature(0, CODE[0]).map_err(err("Ares: the root signature"))?;
+            let signature: ID3D12RootSignature = device.CreateRootSignature(0, code[0]).map_err(err("Ares: the root signature"))?;
             let make = |bytes: &&[u8]| {
                 let mut desc = D3D12_COMPUTE_PIPELINE_STATE_DESC {
                     pRootSignature: std::mem::ManuallyDrop::new(Some(signature.clone())),
@@ -307,8 +342,8 @@ impl Passes {
                 std::mem::ManuallyDrop::drop(&mut desc.pRootSignature);
                 made.map_err(err("Ares: a program"))
             };
-            let parts = CODE.iter().map(make).collect::<Result<Vec<_>, _>>()?;
-            Ok(Passes { signature, parts })
+            let parts = code.iter().map(make).collect::<Result<Vec<_>, _>>()?;
+            Ok(Passes { signature, parts, narrow })
         }
     }
 }
@@ -403,6 +438,10 @@ impl Ares {
         let picture = self.lit.fetch_add(1, Relaxed);
         if let Some(clock) = clock {
             self.hears(clock, picture);
+        }
+        // (By then the mean has settled. Now and again, as it goes by the place and the tier.)
+        if passes.narrow && picture % 3600 == 600 && let Some(ms) = self.cost() {
+            tracing::info!("Ares: waves of 32, {:?}, {}x{}: {ms:.3} ms a picture on the card", wanted.tier, size[0], size[1]);
         }
         // SAFETY: a list with the views' heap; the engine's program has just used what the two slots show, in the layouts they need; buffers and programs
         // that live as long as the renderer.

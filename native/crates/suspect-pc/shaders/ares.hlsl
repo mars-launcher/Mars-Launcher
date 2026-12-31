@@ -4,9 +4,16 @@
 // bright walls tint what stands before them, out of one walk.
 //
 //   dxc -HV 2018 -T cs_6_0 -E <entry> -Fo <entry>.dxil ares.hlsl      (entries: ares_look, ares_trace, ares_settle, ares_smooth, ares_raise, ares_keep)
+//   dxc -HV 2018 -T cs_6_6 -D LANES=32 -E <entry> -Fo <entry>_32.dxil ares.hlsl      (the same for SUSPECT_NATIVE_ARES_WAVE32, 32 lanes at a time)
 //
 // The way of noting: "Screen Space Indirect Lighting with Visibility Bitmask" (Therrien, Levesque, Gilet 2023); the weight of the parts: "Practical
-// Realtime Strategies for Accurate Indirect Occlusion" (Jimenez and others 2016). Written anew here. Nothing newer than shader model 6.0 is used.
+// Realtime Strategies for Accurate Indirect Occlusion" (Jimenez and others 2016). Written anew here. Nothing newer than shader model 6.0 is used,
+// but for the size of the waves where that is asked for. No program here asks which lane it is, so the size changes the speed and not the picture.
+#ifdef LANES
+#define WAVES [WaveSize(LANES)]
+#else
+#define WAVES
+#endif
 #define RS "RootConstants(num32BitConstants=40, b0), DescriptorTable(SRV(t0, flags=DESCRIPTORS_VOLATILE|DATA_VOLATILE))," \
            "DescriptorTable(UAV(u0, flags=DESCRIPTORS_VOLATILE)), UAV(u1), UAV(u2), UAV(u3)"
 // The memory of `estimate.hlsl`, by the same names (a test compares them).
@@ -161,6 +168,7 @@ bool within(float2 at) { return all(at >= 0.0) && all(at < 1.0); }
 // both sides of it.
 
 [RootSignature(RS)]
+WAVES
 [numthreads(8, 8, 1)]
 void ares_look(uint3 id : SV_DispatchThreadID) {
     if (any(id.xy >= small)) return;
@@ -203,6 +211,7 @@ float3 sent(int2 p, float3 where, float held) {
 float upto(float h, float g) { return (h < 0.0 ? -0.25 : 0.25) * (cos(g) - cos(2.0 * h - g) + 2.0 * h * sin(g)); }
 
 [RootSignature(RS)]
+WAVES
 [numthreads(8, 8, 1)]
 void ares_trace(uint3 id : SV_DispatchThreadID) {
     if (any(id.xy >= small)) return;
@@ -293,6 +302,7 @@ void ares_trace(uint3 id : SV_DispatchThreadID) {
 // ---- With the frames before.
 
 [RootSignature(RS)]
+WAVES
 [numthreads(8, 8, 1)]
 void ares_settle(uint3 id : SV_DispatchThreadID) {
     if (any(id.xy >= small)) return;
@@ -351,6 +361,7 @@ void ares_settle(uint3 id : SV_DispatchThreadID) {
 // ---- With what lies beside it, on the same surface.
 
 [RootSignature(RS)]
+WAVES
 [numthreads(8, 8, 1)]
 void ares_smooth(uint3 id : SV_DispatchThreadID) {
     if (any(id.xy >= small)) return;
@@ -394,6 +405,7 @@ float at_depth(float z, float at) {
 }
 
 [RootSignature(RS)]
+WAVES
 [numthreads(8, 8, 1)]
 void ares_raise(uint3 id : SV_DispatchThreadID) {
     if (any(id.xy >= full)) return;
@@ -467,6 +479,7 @@ void ares_raise(uint3 id : SV_DispatchThreadID) {
 
 RWTexture2D<float3> radiance : register(u0);
 [RootSignature(RS)]
+WAVES
 [numthreads(8, 8, 1)]
 void ares_keep(uint3 id : SV_DispatchThreadID) {
     if (any(id.xy >= small)) return;

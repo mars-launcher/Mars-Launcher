@@ -47,6 +47,7 @@ const DOCUMENTED_NOT_IN_SOURCE: &[(&str, &str)] = &[
     ("SUSPECT_NATIVE_ARES", "read by the native program alone (`native/crates/suspect-pc`)"),
     ("SUSPECT_NATIVE_ARES_BOUNCE", "read by the native program alone (`native/crates/suspect-pc`)"),
     ("SUSPECT_NATIVE_ARES_CONTACT", "read by the native program alone (`native/crates/suspect-pc`)"),
+    ("SUSPECT_NATIVE_ARES_WAVE32", "read by the native program alone (`native/crates/suspect-pc`)"),
     ("SUSPECT_NATIVE_DS_SPEAKER", "read by the native program alone (`native/crates/suspect-input`)"),
     ("SUSPECT_NATIVE_DS_SPEAKER_VOLUME", "read by the native program alone (`native/crates/suspect-input`)"),
     ("SUSPECT_NATIVE_MODS_DIR", "read by the native program alone (`native/crates/suspect-pc`)"),
