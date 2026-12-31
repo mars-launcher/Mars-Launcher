@@ -965,6 +965,64 @@ pub(in crate::panels) fn plate((_, y0, _, y1): Rect) -> f32 {
     (y1 - y0) / 2.0
 }
 
+/// Mars's face by day at a place on its globe (`x` to the right, `y` down, `z` towards whoever looks): rusty plains and bright dust, the dark
+/// regions, the great canyon, craters and the ice at both poles.
+fn mars([x, y, z]: [f32; 3]) -> Rgb {
+    const DARK: Rgb = (112, 55, 40);
+    /// Each region's middle, how far it reaches, how many times as far across as up, and its colour.
+    const REGIONS: [([f32; 3], f32, f32, Rgb); 5] = [
+        ([0.30, 0.08, 0.95], 0.26, 0.8, DARK),
+        ([-0.08, 0.31, 0.95], 0.17, 2.6, DARK),
+        ([-0.38, -0.48, 0.79], 0.27, 1.4, DARK),
+        ([-0.80, 0.30, 0.52], 0.26, 1.3, DARK),
+        ([0.30, 0.57, 0.76], 0.23, 1.2, (240, 164, 106)),
+    ];
+    /// Middle and reach.
+    const CRATERS: [([f32; 3], f32); 6] = [
+        ([-0.56, -0.14, 0.82], 0.09),
+        ([0.03, -0.34, 0.94], 0.13),
+        ([-0.28, 0.63, 0.72], 0.11),
+        ([0.48, -0.36, 0.80], 0.08),
+        ([-0.64, 0.52, 0.56], 0.07),
+        ([0.06, 0.53, 0.85], 0.06),
+    ];
+    let within = |t: f32| {
+        let t = t.clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    // (This bends every edge, so that nothing is a clean circle or line.)
+    let bend = clouds([x * 5.0 + 17.0, y * 5.0 + 3.0, z * 5.0]) - 0.5;
+    let land = clouds([x * 2.1 + 5.0, y * 3.4 + 9.0, z * 2.1]);
+    let mut colour = mix((172, 78, 40), (228, 132, 72), within((land - 0.34) * 2.6));
+    colour = mix(colour, DARK, within((0.47 - clouds([x * 3.2 + 31.0, y * 4.5, z * 3.2 + 7.0])) * 4.0) * 0.6);
+    let fine = clouds([x * 9.0 + 2.0, y * 9.0 + 21.0, z * 9.0 + 13.0]) - 0.5;
+    for (middle, reach, long, of) in REGIONS {
+        let far = ((x - middle[0]) / long).hypot(y - middle[1]).hypot(z - middle[2]) + bend * 0.55 + fine * 0.28;
+        colour = mix(colour, of, within((reach - far) / 0.16 + 0.5) * 0.8);
+    }
+    // The great canyon, a little south of the equator.
+    let path = 0.07 + 0.05 * (x * 7.0).sin() + bend * 0.14;
+    let ends = within((x + 0.82) / 0.2) * within((0.08 - x) / 0.2);
+    colour = mix(colour, (100, 40, 28), within(1.3 - (y - path).abs() / 0.035) * ends);
+    for (middle, reach) in CRATERS {
+        let (dx, dy) = (x - middle[0], y - middle[1]);
+        let far = (dx.hypot(dy).hypot(z - middle[2]) + bend * 0.05 + fine * 0.02) / (reach * 0.75);
+        if far < 1.5 {
+            // (The sun comes from the right: of the floor the left is lit, of the rim the right.)
+            let side = (dx / (reach * 0.75)).clamp(-1.0, 1.0);
+            colour = mix(colour, DARK, within(1.0 - far) * (0.45 + 0.35 * side));
+            let rim = within(1.0 - (far - 1.0).abs() / 0.5);
+            colour = if side > 0.0 { mix(colour, (250, 180, 124), rim * side * 0.55) } else { mix(colour, (90, 38, 26), rim * -side * 0.45) };
+        }
+    }
+    let grain = clouds([x * 11.0, y * 11.0 + 40.0, z * 11.0]) - 0.5;
+    colour = if grain > 0.0 { mix(colour, (255, 190, 140), grain * 0.45) } else { mix(colour, (70, 28, 18), -grain * 0.55) };
+    // Ice at the poles, ragged at its edge; more of it in the north.
+    let north = within((-y - 0.79 - bend * 0.18 - fine * 0.06) / 0.05 + 0.5);
+    let south = within((y - 0.91 - bend * 0.1) / 0.04 + 0.5);
+    mix(colour, (246, 236, 230), north.max(south))
+}
+
 /// Something without a pattern between 0 and 1 that changes softly from place to place, larger and smaller at once.
 fn clouds(at: [f32; 3]) -> f32 {
     let corner = |x: i32, y: i32, z: i32| {
@@ -1200,10 +1258,7 @@ pub(in crate::panels) trait Shapes {
 
     /// Mars, `wide` across: so much of what one sees of it is lit (0: none, 1: all), from the right.
     fn planet(&mut self, middle: (f32, f32), wide: f32, lit: f32) {
-        /// Its night, its plains by day and the bright dust on them; and its air, which glows a little beyond its edge.
-        const NIGHT: Rgb = (26, 9, 7);
-        const PLAIN: Rgb = (150, 56, 26);
-        const DUST: Rgb = (240, 132, 74);
+        /// Its air, which glows a little beyond its edge.
         const AIR: Rgb = (255, 122, 58);
         let radius = wide / 2.0;
         if !(radius >= 1.0) {
@@ -1235,11 +1290,13 @@ pub(in crate::panels) trait Shapes {
                 // Over the line between day and night the light fades in, a little on either side of it.
                 let light = ((x * beside + z * ahead + 0.05) / 0.32).clamp(0.0, 1.0);
                 let light = light * light * (3.0 - 2.0 * light);
-                let land = clouds([x * 2.1 + 5.0, y * 3.4 + 9.0, z * 2.1]);
-                let day = mix(PLAIN, DUST, ((land - 0.34) * 2.4).clamp(0.0, 1.0));
+                let face = mars([x, y, z]);
+                // (Darker towards the edge, or it would look flat.)
+                let day = mix((0, 0, 0), face, 0.78 + 0.22 * z);
                 // (A thin edge of light also at night, or nobody would see that there is a planet.)
                 let edge = (far.powi(14) * 0.5).min(0.5);
-                let night = mix(NIGHT, (96, 34, 18), edge);
+                // (By night its face is still faintly there.)
+                let night = mix(mix((0, 0, 0), face, 0.22), (96, 34, 18), edge);
                 over(texel, mix(night, mix(day, AIR, far.powi(9) * 0.5), light), cover);
             }
         }
