@@ -68,7 +68,7 @@ const RECORD: usize = 32;
 /// Variables of these names change nothing a blob's name follows from:
 /// runtime knobs, logging, stall and crash diagnostics, and this switch
 /// itself.
-const RUNTIME_ONLY: [&str; 80] = [
+const RUNTIME_ONLY: [&str; 82] = [
     // Where things are kept and who plays (the blobs' folder is a part of its own), and a test run's script and pictures.
     "SUSPECT_NATIVE_HOME",
     "SUSPECT_NATIVE_DATA_DIR",

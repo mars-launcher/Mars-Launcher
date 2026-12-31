@@ -841,7 +841,7 @@ pub const SETTINGS: &[Setting] = &[
         about: "Which of AMD's FSR upscalers works. Auto: the newest your card can use (4.1 on an RX 6000 or newer). From the next start.",
         target: Target::FsrVersion,
         choices: &[c("auto", 0.0), c("4", 4.0), c("3", 3.0), c("2", 2.0)],
-        when: When::Restart,
+        when: When::Start("AMD's library is loaded once, before the game begins"),
         env: Some("SUSPECT_NATIVE_FSR_VERSION"),
     },
     Setting {
@@ -851,7 +851,7 @@ pub const SETTINGS: &[Setting] = &[
         about: "AMD's own (3.1 before the RX 9000), or NoExcuse-FG's FSR 4, which you put into the folder noexcuse-fg in the Mars folder yourself. From the next start.",
         target: Target::FsrFgModel,
         choices: &[c("amd", 0.0), c("noexcuse", 1.0)],
-        when: When::Restart,
+        when: When::Start("AMD's library is loaded once, before the game begins"),
         env: Some("SUSPECT_NATIVE_FSR_FG_MODEL"),
     },
     Setting {
