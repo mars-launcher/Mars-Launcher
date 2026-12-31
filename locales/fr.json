@@ -916,6 +916,8 @@
         "look.start.sensitivity.label": "Sensibilité de la souris",
         "look.start.shadow_lift.about": "Éclaircit les pixels sombres de la scène avant l’interface. 0 % désactive, 100 % est le relèvement maximal. Sans HDR uniquement. S’applique immédiatement et s’enregistre sans redémarrer.",
         "look.start.shadow_lift.label": "Relèvement gris des ombres",
+        "look.start.shadow_maps.about": "Activé : comme le jeu les dessine. Désactivé : le soleil et les lampes ne projettent plus d'ombres issues des cartes d'ombres, c'est plus rapide. Les ombres en ray tracing restent, et parfois celles des lampes immobiles. Immédiat.",
+        "look.start.shadow_maps.label": "Ombres du soleil et des lampes",
         "look.start.shadow_lift.max": "100 % (max.)",
         "look.start.shadow_lift.off": "0 % (désactivé)",
         "look.start.sharpener.about": "Ce qui rend net l'image de DLSS, selon l'intensité de netteté : NIS suit les contours, CAS (AMD Contrast Adaptive Sharpening) affine aussi les textures fines, RCAS (AMD Robust Contrast Adaptive Sharpening, celui de FSR) affine sans halos et se retient sur le bruit. Immédiat ; rien sans DLSS.",

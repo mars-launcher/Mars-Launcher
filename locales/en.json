@@ -949,6 +949,8 @@
         "look.start.sensitivity.label": "Mouse sensitivity",
         "look.start.shadow_lift.about": "Brightens dark scene pixels before the interface. 0% is off, 100% is the most gray lift. Picture without HDR only. Applies live and saves without restarting.",
         "look.start.shadow_lift.label": "Gray shadow lift",
+        "look.start.shadow_maps.about": "On: as the game draws them. Off: the sun and lamps cast no shadows from shadow maps, which is faster. Ray-traced shadows stay, and so may those of lamps that never move. At once.",
+        "look.start.shadow_maps.label": "Sun and lamp shadows",
         "look.start.shadow_lift.max": "100% (most)",
         "look.start.shadow_lift.off": "0% (off)",
         "look.start.sharpener.about": "What sharpens the picture DLSS makes, by Sharpen amount: NIS follows edges, CAS (AMD Contrast Adaptive Sharpening) sharpens fine texture too, RCAS (AMD Robust Contrast Adaptive Sharpening, FSR's own) sharpens without halos and holds back on noise. Takes effect at once; nothing without DLSS.",

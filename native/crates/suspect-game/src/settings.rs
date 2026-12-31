@@ -310,6 +310,8 @@ pub enum Light {
     RaysCompaction,
     /// The passes for shadows of far lights by rays: 0 left out, 1 run.
     DistantShadows,
+    /// What throws shadows into the maps of the sun and of lamps: 0 left out, 1 drawn.
+    ShadowMaps,
     /// The light in the water's volume: 0 left out, 1 run.
     Water,
     /// The passes for the heap's defragmentation and the shimmering air: 0 left out, 1 run.
@@ -339,7 +341,7 @@ impl Light {
         match self {
             Light::Rays => "hardware",
             Light::RaysBuild => "card",
-            Light::RaysTriangles | Light::DistantShadows | Light::Water => "on",
+            Light::RaysTriangles | Light::DistantShadows | Light::ShadowMaps | Light::Water => "on",
             Light::RaysCompaction => "title",
             Light::Passes => "run",
             Light::ShadowLift | Light::Neutral | Light::Reflections | Light::Auto | Light::Coarse => "off",
@@ -1174,6 +1176,16 @@ pub const SETTINGS: &[Setting] = &[
         choices: SWITCH,
         when: When::Now,
         env: Some("SUSPECT_NATIVE_DISTANT_RT_SHADOWS"),
+    },
+    Setting {
+        key: "shadow_maps",
+        page: Page::Picture,
+        label: "Sun and lamp shadows",
+        about: "Off: things that are drawn into shadow maps all the time throw none, which is faster. Not by rays.",
+        target: Target::Light(Light::ShadowMaps),
+        choices: SWITCH,
+        when: When::Now,
+        env: Some("SUSPECT_NATIVE_SHADOW_MAPS"),
     },
     Setting {
         key: "shadow_lift",

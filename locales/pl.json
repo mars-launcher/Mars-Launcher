@@ -912,6 +912,8 @@
         "look.start.sensitivity.label": "Czułość myszy",
         "look.start.shadow_lift.about": "Rozjaśnia ciemne piksele sceny przed interfejsem. 0% to wył., 100% to największe rozjaśnienie. Tylko bez HDR. Działa od razu i zapisuje się bez restartu.",
         "look.start.shadow_lift.label": "Szare rozjaśnienie cieni",
+        "look.start.shadow_maps.about": "Wł.: tak, jak rysuje je gra. Wył.: słońce i lampy nie rzucają cieni z map cieni, co jest szybsze. Cienie z ray tracingu zostają, a czasem także cienie nieruchomych lamp. Od razu.",
+        "look.start.shadow_maps.label": "Cienie słońca i lamp",
         "look.start.shadow_lift.max": "100% (maks.)",
         "look.start.shadow_lift.off": "0% (wył.)",
         "look.start.sharpener.about": "Co wyostrza obraz DLSS, według siły wyostrzania: NIS podąża za krawędziami, CAS (AMD Contrast Adaptive Sharpening) wyostrza też drobne tekstury, RCAS (AMD Robust Contrast Adaptive Sharpening, ten z FSR) wyostrza bez poświat i oszczędza szum. Działa od razu; bez DLSS nic.",

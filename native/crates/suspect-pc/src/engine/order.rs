@@ -357,10 +357,34 @@ extern "system" fn lock_to_take(ring: usize) -> usize {
     answer
 }
 
+/// Where a phase's number lies in the record it is called with; 0 until that is known.
+static NUMBER_AT: AtomicUsize = AtomicUsize::new(0);
+
+thread_local! {
+    /// The number of the phase this thread records.
+    static PHASE: Cell<u32> = const { Cell::new(0) };
+}
+
+/// The number of the engine's phase this thread records right now ([`suspect_game::hooks::RenderPhases::names`]); 0: none, or nobody says.
+pub(crate) fn phase() -> u32 {
+    PHASE.get()
+}
+
 /// In place of the engine's call of a job.
 extern "system" fn record(what: usize) -> u64 {
-    // SAFETY: the function this stands in for, with its argument.
-    let engines = || unsafe { std::mem::transmute::<usize, extern "system" fn(usize) -> u64>(RECORD.load(Acquire))(what) };
+    let engines = || {
+        let number = match NUMBER_AT.load(Relaxed) {
+            0 => 0,
+            // SAFETY: the number in the record the engine calls a phase with.
+            at => unsafe { crate::title::get::<u32>(what + at) },
+        };
+        // (A phase that calls another goes on afterwards.)
+        let outer = PHASE.replace(number);
+        // SAFETY: the function this stands in for, with its argument.
+        let answer = unsafe { std::mem::transmute::<usize, extern "system" fn(usize) -> u64>(RECORD.load(Acquire))(what) };
+        PHASE.set(outer);
+        answer
+    };
     // (The render thread has some of its own, which never were in the ring.)
     match (STATE.get(), TOOK.take()) {
         (Some(s), Some(took)) => s.record(took, engines),
@@ -378,6 +402,7 @@ pub(super) unsafe fn install(base: usize, hooks: &'static Hooks) -> Result<(), S
     let to = i32::from_le_bytes(ring.take.bytes[1..].try_into().expect("four bytes"));
     let lock = (base + ring.take.rva + 5).wrapping_add_signed(to as isize);
     let _ = STATE.set(State::new(ring, phases.names, lock, base + ring.threads, on));
+    NUMBER_AT.store(phases.id, Relaxed);
     // SAFETY (all of it): by contract; ours take and give what the engine's do.
     unsafe {
         super::before(base, &phases.invoke, record as *const () as usize, &RECORD, WHAT)?;

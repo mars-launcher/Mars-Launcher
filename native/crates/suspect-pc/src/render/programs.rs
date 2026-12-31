@@ -80,6 +80,22 @@ impl Program {
         [self.of.compute, self.of.vertex, self.of.pixel]
     }
 
+    /// Whether its draws ask what depth is there, and change nothing of a stencil ([`super::recorder::shadows`]).
+    pub(super) fn asks_depth(&self) -> bool {
+        self.of.graphics.as_ref().is_some_and(|g| super::recorder::shadows::asks(&g.depth))
+    }
+
+    /// How its draws are laid over the first target, for people: D3D12's numbers, colour and alpha.
+    pub(super) fn blends(&self) -> String {
+        let Some(g) = &self.of.graphics else { return String::new() };
+        let b = &g.blend.RenderTarget[0];
+        if !b.BlendEnable.as_bool() {
+            return format!("not blended, mask {:#x}", b.RenderTargetWriteMask);
+        }
+        let (colour, alpha) = ([b.SrcBlend.0, b.DestBlend.0, b.BlendOp.0], [b.SrcBlendAlpha.0, b.DestBlendAlpha.0, b.BlendOpAlpha.0]);
+        format!("blended {colour:?} {alpha:?}, mask {:#x}", b.RenderTargetWriteMask)
+    }
+
     /// Its programs' hashes, for people.
     pub(crate) fn names(&self) -> String {
         let of = &self.of;

@@ -209,6 +209,7 @@ The rows players change most (each is in its own tab too), then the pinned rows 
 | Row | Setting key | Native program |
 | --- | --- | --- |
 | Distant RT shadows | menu `distant_rt_shadows` | works |
+| Sun and lamp shadows | menu `shadow_maps` | works, at once: leaves out the draws into shadow maps (`render/shadows.rs`); not yet seen in the game |
 
 ### The game's own options of unknown effect (tag UNTESTED)
 

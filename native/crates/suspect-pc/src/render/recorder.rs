@@ -756,6 +756,10 @@ use estimate::{Estimate, Role};
 #[path = "vrs.rs"]
 pub(crate) mod vrs;
 use vrs::Vrs;
+#[path = "shadows.rs"]
+pub(crate) mod shadows;
+#[path = "effects_log.rs"]
+mod effects_log;
 
 impl Recorder {
     /// `compute_queue`: the context records for a compute queue.
@@ -1189,6 +1193,13 @@ impl Recorder {
                 self.tracker.memory();
             }
             self.tracker.emit(&list);
+            if super::light::no_shadows() && self.casts_nothing(&made.plan) {
+                // (All but the draw itself is recorded: the list and the textures are as behind it.)
+                self.worked = true;
+                r.counts.left_out.fetch_add(1, Relaxed);
+                self.write_down(Pipe::Graphics, "LEFT OUT (no shadows)", None, None, None);
+                return;
+            }
             // (A pixel program that writes memory by its address would leave holes there at a coarse rate; one that leaves out pixels of each four by
             // their places, [`Stage::Quad`](super::desc::Stage::Quad), would leave out whole blocks.)
             let exact = made.plan.stages.iter().any(|s| match s.stage {
@@ -1224,6 +1235,9 @@ impl Recorder {
             }
             if listing::watches() {
                 self.tell_of_writes(Pipe::Graphics, made, &format!("{work:?}"));
+            }
+            if effects_log::on() {
+                self.tell_of_effect(Pipe::Graphics, made, &format!("{work:?}"));
             }
             self.worked = true;
             self.tally.draws += 1;
@@ -1370,6 +1384,9 @@ impl Recorder {
             }
             if listing::watches() {
                 self.tell_of_writes(pipe, made, &format!("{groups:?} {indirect:x?}"));
+            }
+            if effects_log::on() {
+                self.tell_of_effect(pipe, made, &format!("{groups:?} {indirect:x?}"));
             }
             self.worked = true;
             self.tally.dispatches += 1;

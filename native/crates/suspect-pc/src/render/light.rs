@@ -36,12 +36,15 @@ const PARTS: [(u64, u8); 9] = [
 static WITHOUT: AtomicU8 = AtomicU8::new(0);
 /// Whether he wants rays to find anything.
 static RAYS: AtomicBool = AtomicBool::new(true);
+/// Whether he wants no shadow maps drawn ([`super::recorder::shadows`]).
+static NO_SHADOWS: AtomicBool = AtomicBool::new(false);
 
 /// The player chooses (nothing: as it usually is).
 pub(crate) fn set(of: Light, value: Option<f64>) {
     let keep = value != Some(0.0);
     let part = match of {
         Light::Rays => return RAYS.store(keep, Relaxed),
+        Light::ShadowMaps => return NO_SHADOWS.store(!keep, Relaxed),
         Light::ShadowLift => return super::laid::set_lift(value.unwrap_or(0.0) as f32),
         Light::Estimate | Light::Neutral | Light::Reflections | Light::Air | Light::Mirror | Light::Ares | Light::Bounce | Light::Contact | Light::Auto => return super::recorder::estimate::set(of, value),
         Light::Coarse => return super::recorder::vrs::set(value),
@@ -68,6 +71,12 @@ pub(super) fn rays() -> bool {
         }
         on
     })
+}
+
+/// Whether shadow maps stay without what throws the shadows. (Of draws, so no pass of [`PARTS`]: the same programs draw the picture's depth.)
+#[inline]
+pub(super) fn no_shadows() -> bool {
+    NO_SHADOWS.load(Relaxed)
 }
 
 /// Which of the passes a pipeline belongs to.
@@ -103,5 +112,11 @@ mod tests {
         assert_eq!(now(), [false, true, false]);
         set(Light::DistantShadows, Some(1.0));
         assert_eq!(now(), [false; 3]);
+        // Shadow maps are drawn unless the player says so.
+        assert!(!no_shadows());
+        set(Light::ShadowMaps, Some(0.0));
+        assert!(no_shadows() && now() == [false; 3]);
+        set(Light::ShadowMaps, None);
+        assert!(!no_shadows());
     }
 }

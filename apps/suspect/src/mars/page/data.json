@@ -43,6 +43,7 @@
  ["Ray tracing","",[
   {"k":"reflection_quality","l":"Reflection quality","c":["Auto","Low","Medium","High"],"d":"Auto","t":"How sharp traced reflections are.","i":[3,0,0,0],"s":"u:reflection_quality","v":["default","low","medium","high"]},
   {"k":"distant_rt_shadows","l":"Distant traced shadows","c":["Off","On"],"d":"On","t":"Faraway objects cast traced shadows. Off can also remove dark stripes in far shadows.","i":[2,1,0,0],"s":"s:distant_rt_shadows","v":["off","on"]},
+  {"k":"shadow_maps","l":"Sun and lamp shadows","c":["Off","On"],"d":"On","t":"Off: the sun and lamps cast no shadows from shadow maps. Faster. Traced shadows stay, and lamps that never move may keep theirs.","i":[2,1,0,0],"s":"s:shadow_maps","v":["off","on"]},
   {"k":"hw_rt_host","l":"Where ray data is built","c":["In place"],"d":"In place","t":"Keeps the ray tracing data where it is instead of copying it.","no":"This version always works this way."},
   {"k":"hw_rt_positions","l":"Triangle hits on the card","c":["On"],"d":"On","t":"On: a ray's hit reads its true triangle for the normal, not a made-up one.","no":"This version always works this way."},
   {"k":"hw_rt_compact","l":"Shrink ray data","c":["As the game asks"],"d":"As the game asks","t":"Smaller ray data uses less card memory.","no":"This version always works this way."}]],

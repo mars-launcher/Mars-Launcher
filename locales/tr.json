@@ -913,6 +913,8 @@
         "look.start.sensitivity.label": "Fare hassasiyeti",
         "look.start.shadow_lift.about": "Sahnenin karanlık piksellerini arayüzden önce aydınlatır. %0 kapalı, %100 en yüksek gri kaldırma. Yalnızca HDR olmadan. Hemen uygulanır, yeniden başlatmadan kaydedilir.",
         "look.start.shadow_lift.label": "Gri gölge kaldırma",
+        "look.start.shadow_maps.about": "Açık: oyunun çizdiği gibi. Kapalı: güneş ve lambalar gölge haritalarından gölge düşürmez, daha hızlıdır. Işın izlemeli gölgeler kalır, hiç hareket etmeyen lambaların gölgeleri de kalabilir. Hemen.",
+        "look.start.shadow_maps.label": "Güneş ve lamba gölgeleri",
         "look.start.shadow_lift.max": "%100 (en yüksek)",
         "look.start.shadow_lift.off": "%0 (kapalı)",
         "look.start.sharpener.about": "DLSS görüntüsünü neyin keskinleştirdiği, keskinlik miktarına göre: NIS kenarları izler, CAS (AMD Contrast Adaptive Sharpening) ince dokuyu da keskinleştirir, RCAS (AMD Robust Contrast Adaptive Sharpening, FSR'ninki) hale bırakmadan keskinleştirir ve gürültüde geri durur. Hemen etkili; DLSS olmadan hiçbir şey.",

@@ -913,6 +913,8 @@
         "look.start.sensitivity.label": "Sensibilità del mouse",
         "look.start.shadow_lift.about": "Schiarisce i pixel scuri della scena prima dell’interfaccia. 0% è spento, 100% il massimo. Solo senza HDR. Si applica subito e si salva senza riavviare.",
         "look.start.shadow_lift.label": "Schiarimento grigio delle ombre",
+        "look.start.shadow_maps.about": "Sì: come le disegna il gioco. No: sole e lampade non proiettano ombre dalle mappe d'ombra, più veloce. Le ombre in ray tracing restano, e forse quelle delle lampade che non si muovono mai. Subito.",
+        "look.start.shadow_maps.label": "Ombre di sole e lampade",
         "look.start.shadow_lift.max": "100% (massimo)",
         "look.start.shadow_lift.off": "0% (off)",
         "look.start.sharpener.about": "Cosa rende nitida l'immagine di DLSS, secondo l'intensità di nitidezza: NIS segue i bordi, CAS (AMD Contrast Adaptive Sharpening) affina anche le trame fini, RCAS (AMD Robust Contrast Adaptive Sharpening, quello di FSR) affina senza aloni e si trattiene sul rumore. Subito; nulla senza DLSS.",

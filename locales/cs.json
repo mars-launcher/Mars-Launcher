@@ -912,6 +912,8 @@
         "look.start.sensitivity.label": "Citlivost myši",
         "look.start.shadow_lift.about": "Zesvětlí tmavé pixely scény před vykreslením rozhraní. Hodnota 0 % efekt vypne, 100 % znamená nejsilnější zesvětlení směrem k šedé. Jen pro obraz bez HDR. Změna se projeví ihned a uloží se bez restartu.",
         "look.start.shadow_lift.label": "Zesvětlení stínů do šeda",
+        "look.start.shadow_maps.about": "Zapnuto: jak je kreslí hra. Vypnuto: slunce a lampy nevrhají stíny ze stínových map, což je rychlejší. Stíny s ray tracingem zůstanou, stejně jako případně stíny lamp, které se nehýbou. Ihned.",
+        "look.start.shadow_maps.label": "Stíny slunce a lamp",
         "look.start.shadow_lift.max": "100% (maximum)",
         "look.start.shadow_lift.off": "0% (vypnuto)",
         "look.start.sharpener.about": "Určuje způsob doostření obrazu z DLSS při nastavené intenzitě doostření. NIS zvýrazní hrany, CAS (AMD Contrast Adaptive Sharpening) doostří i jemné detaily textur. Projeví se ihned a vyžaduje DLSS.",

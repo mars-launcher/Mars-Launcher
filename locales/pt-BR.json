@@ -912,6 +912,8 @@
         "look.start.sensitivity.label": "Sensibilidade do mouse",
         "look.start.shadow_lift.about": "Clareia os pixels escuros da cena antes da interface. 0% é desligado, 100% é a maior elevação. Só sem HDR. Aplica na hora e salva sem reiniciar.",
         "look.start.shadow_lift.label": "Elevação cinza das sombras",
+        "look.start.shadow_maps.about": "Ligado: como o jogo as desenha. Desligado: o sol e as luzes não projetam sombras de mapas de sombra, o que é mais rápido. As sombras de ray tracing ficam, e talvez as de luzes que nunca se movem. Na hora.",
+        "look.start.shadow_maps.label": "Sombras do sol e das luzes",
         "look.start.shadow_lift.max": "100% (máximo)",
         "look.start.shadow_lift.off": "0% (desligado)",
         "look.start.sharpener.about": "O que aguça a imagem do DLSS, conforme a intensidade de nitidez: NIS segue as bordas, CAS (AMD Contrast Adaptive Sharpening) aguça também a textura fina, RCAS (AMD Robust Contrast Adaptive Sharpening, o do FSR) aguça sem halos e se contém no ruído. Vale na hora; nada sem DLSS.",

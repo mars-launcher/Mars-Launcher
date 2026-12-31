@@ -914,6 +914,8 @@
         "look.start.sensitivity.label": "Sensibilidad del ratón",
         "look.start.shadow_lift.about": "Aclara los píxeles oscuros de la escena antes de la interfaz. 0 % es desactivado, 100 % la mayor elevación gris. Solo sin HDR. Se aplica al instante y se guarda sin reiniciar.",
         "look.start.shadow_lift.label": "Elevación gris de sombras",
+        "look.start.shadow_maps.about": "Sí: como las dibuja el juego. No: el sol y las lámparas no proyectan sombras de mapas de sombras, más rápido. Las sombras por trazado de rayos se quedan, y quizá las de lámparas que nunca se mueven. Al instante.",
+        "look.start.shadow_maps.label": "Sombras del sol y lámparas",
         "look.start.shadow_lift.max": "100 % (máximo)",
         "look.start.shadow_lift.off": "0 % (desactivado)",
         "look.start.sharpener.about": "Qué enfoca la imagen de DLSS, según la intensidad de nitidez: NIS sigue los bordes, CAS (AMD Contrast Adaptive Sharpening) enfoca también la textura fina, RCAS (AMD Robust Contrast Adaptive Sharpening, el de FSR) enfoca sin halos y se contiene ante el ruido. Se aplica al momento; nada sin DLSS.",

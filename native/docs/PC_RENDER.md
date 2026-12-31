@@ -639,13 +639,30 @@ A left-out draw counts as `left out` in the log's line of counts.
 
 The rows under F1 > Stats panel > Pass profiler are the switches that count at once. What has none, and why:
 
-* **Shadow maps** (sun and lamps) are plain draws into depth. Nothing here tells them from the depth the picture itself is drawn with first, and
-  whether the engine keeps a map for later frames (an empty one would stay empty after the switch is on again) is not known.
-* **Reflections as a whole.** Some passes of that chain (the ray bins and tile lists) write how many groups the later ones run. Without them those numbers come
-  from old memory, which could stop the card. The engine's own `reflection_quality` makes its pictures and lists anew when it changes, and players' games ended at that, so
-  it waits for the next start. With ray tracing off, `reflection_estimate` takes away the work that fills in for rays, and the image is cleared.
-* **Fog and light in the air as a whole.** The programs of the air's volumes are known, but not all that they write, so what would have to be cleared is not known.
-  `water_light` and the engine's `volumetrics_quality` count at once.
+* **Reflections as a whole.** Some passes of that chain (the ray bins and tile lists) write how many groups the later ones run, and so do the opaque resolves. Without them
+  those numbers come from old memory, which could stop the card: none of them may be left out. What can be done is to make the finished picture black behind the last of
+  them. For the three plain resolves (`rr/own.rs`) it is known where that picture is, but they run with Ray Reconstruction alone. Of the resolves over time and the passes
+  that make the picture larger, which run otherwise, the outputs are not known. The engine's own `reflection_quality` makes its pictures and lists anew when it changes, and
+  players' games ended at that, so it waits for the next start. With ray tracing off, `reflection_estimate` takes away the work that fills in for rays, and the image is cleared.
+* **Fog and light in the air as a whole.** Two programs that write scattered light into volumes are known. Making that black leaves what the air swallows, which would be dark
+  haze. Which program lays the fog over the picture is not known, nor whether its alpha is what gets through (then nothing would be 0, 0, 0, 1). The program that sorts the
+  fog's tiles writes how many groups run, so it has to stay. `water_light` and the engine's `volumetrics_quality` count at once.
+
+`SUSPECT_NATIVE_PC_RENDER_EFFECTS_LOG=1` (`effects_log.rs`) writes both down in one run: for each program of the reflections and each that has a volume, once in each phase, all
+textures it reads and writes with their sizes and formats, its targets and how it is blended.
+
+### Shadow maps
+
+`shadows.rs`, the row `shadow_maps`. The draws look like those of the picture's own depth, but the engine records shadows in phases of their own (numbers 21 to 26 and 48 of
+`RenderPhases::names`), and each phase by one thread: `engine/order.rs`, through which every phase is called, keeps the number of the one its thread is in. If that hook is not in,
+the switch does nothing.
+
+Only the draw call is left out: targets, barriers and arguments are recorded, clears, copies and dispatches stay. A draw stays as well if it does not ask what depth is there (it
+may be what first writes the map), has a stencil, writes memory, or is counted by a query. So whatever a map holds then was written by somebody.
+
+Whether the engine keeps the map of a lamp that does not move is not known. One that is drawn once would stay empty after the switch is on again, so a draw is left out only where
+the last frames drew as well (more than three, none further than eight apart): what is drawn once is drawn, and keeps its shadow. What remains: a lamp that comes to rest while the
+switch is off may have no shadow until the engine draws its map again. A map that is not cleared between its draws would keep the shadows it had. Shadows by rays are not of this.
 
 ## Light without rays
 
@@ -961,6 +978,7 @@ may make the same one at once; the first in stays), and each of the engine's sha
 | `SUSPECT_NATIVE_PC_RENDER_LATE_FRAMES=<ms>` | the data of every frame is copied so much later (to find work that does not wait for it) |
 | `SUSPECT_NATIVE_PC_RENDER_LOOKS=1` | while a long frame goes on, the log gets the stacks of all threads ("Long frames") |
 | `SUSPECT_NATIVE_PC_RENDER_WATCH=<width>x<height>x<format>` | logs every call, in every frame, that writes a texture of this size and format of the card's |
+| `SUSPECT_NATIVE_PC_RENDER_EFFECTS_LOG=1` | logs each program of the reflections and each that has a volume (fog), once a phase: every texture it reads and writes, what it draws into and how that is blended |
 
 ## Its neighbours
 

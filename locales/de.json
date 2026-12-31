@@ -916,6 +916,8 @@
         "look.start.sensitivity.label": "Mausempfindlichkeit",
         "look.start.shadow_lift.about": "Hellt dunkle Bildpunkte der Szene vor der Oberfläche auf. 0 % ist aus, 100 % die stärkste Anhebung. Nur ohne HDR. Wirkt sofort und wird ohne Neustart gespeichert.",
         "look.start.shadow_lift.label": "Graue Schattenanhebung",
+        "look.start.shadow_maps.about": "An: wie das Spiel sie zeichnet. Aus: Sonne und Lampen werfen keine Schatten aus Schattenkarten, das ist schneller. Raytracing-Schatten bleiben, eventuell auch die von Lampen, die sich nie bewegen. Sofort.",
+        "look.start.shadow_maps.label": "Sonnen- und Lampenschatten",
         "look.start.shadow_lift.max": "100 % (max.)",
         "look.start.shadow_lift.off": "0 % (aus)",
         "look.start.sharpener.about": "Was das DLSS-Bild schärft, um die Schärfestärke: NIS folgt Kanten, CAS (AMD Contrast Adaptive Sharpening) schärft auch feine Texturen, RCAS (AMD Robust Contrast Adaptive Sharpening, das von FSR) schärft ohne Halos und hält sich bei Rauschen zurück. Wirkt sofort; ohne DLSS nichts.",
