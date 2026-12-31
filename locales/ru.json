@@ -720,7 +720,7 @@
     "look.start.fps_line.label": "FPS вверху (F4)",
     "look.start.fsr_fg_model.about": "Собственная AMD или FSR 4 от NoExcuse-FG из папки noexcuse-fg. Со следующего запуска.",
     "look.start.fsr_fg_model.label": "Модель генерации кадров FSR",
-    "look.start.fsr_version.about": "Какой апскейлер AMD FSR работает. Авто: самый новый, что умеет карта. Со следующего запуска.",
+    "look.start.fsr_version.about": "Какой апскейлер AMD FSR работает. Авто: самый новый, что умеет карта. Со следующего запуска. Оставьте Авто: в тестах FSR 3.1 приводил к сбою видеокарты.",
     "look.start.fsr_version.label": "Версия FSR",
     "look.start.fsr4_int8.about": "Вкл: FSR 4 использует файл апскейлера INT8, который вы положили в папку fsr4-int8 домашней папки Mars (не файл AMD, на ваш риск). Для FSR 4. Применяется после перезапуска.",
     "look.start.fsr4_int8.label": "Модель FSR 4 INT8",

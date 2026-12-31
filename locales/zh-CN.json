@@ -726,7 +726,7 @@
         "look.start.fps_line.label": "顶部帧率显示 (F4)",
         "look.start.fsr_fg_model.about": "AMD 自带的，或 noexcuse-fg 文件夹中的 NoExcuse-FG FSR 4。下次启动生效。",
         "look.start.fsr_fg_model.label": "FSR 帧生成模型",
-        "look.start.fsr_version.about": "使用哪个 AMD FSR 超分辨率版本。Auto：显卡支持的最新版本。下次启动生效。",
+        "look.start.fsr_version.about": "使用哪个 AMD FSR 超分辨率版本。Auto：显卡支持的最新版本。下次启动生效。 请保持 Auto：测试中 FSR 3.1 曾导致显卡崩溃。",
         "look.start.fsr_version.label": "FSR 版本",
         "look.start.fsr4_int8.about": "开启：FSR 4 使用你放在 Mars 主目录 fsr4-int8 文件夹中的 INT8 超分辨率文件（不是 AMD 官方文件，风险自负）。用于 FSR 4。重启后生效。",
         "look.start.fsr4_int8.label": "FSR 4 INT8 模型",

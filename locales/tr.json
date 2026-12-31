@@ -723,7 +723,7 @@
         "look.start.fps_line.label": "Üstte FPS (F4)",
         "look.start.fsr_fg_model.about": "AMD'ninki ya da noexcuse-fg klasöründeki NoExcuse-FG FSR 4. Sonraki açılıştan itibaren.",
         "look.start.fsr_fg_model.label": "FSR kare üretim modeli",
-        "look.start.fsr_version.about": "Hangi AMD FSR ölçekleyicisi çalışır. Auto: kartın desteklediği en yenisi. Sonraki açılıştan itibaren.",
+        "look.start.fsr_version.about": "Hangi AMD FSR ölçekleyicisi çalışır. Auto: kartın desteklediği en yenisi. Sonraki açılıştan itibaren. Auto’da bırakın: FSR 3.1 testlerde ekran kartını çökertti.",
         "look.start.fsr_version.label": "FSR sürümü",
         "look.start.fsr4_int8.about": "Açık: FSR 4, Mars'in ana klasöründeki fsr4-int8 klasörüne koyduğun INT8 ölçekleme dosyasını kullanır (AMD'nin kendi dosyası değil, risk sana ait). FG türü FSR 4 için. Uygulamak için yeniden başlat.",
         "look.start.fsr4_int8.label": "FSR 4 INT8 modeli",

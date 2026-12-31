@@ -722,7 +722,7 @@
         "look.start.fps_line.label": "Počítadlo FPS (F4)",
         "look.start.fsr_fg_model.about": "Vlastní od AMD, nebo FSR 4 od NoExcuse-FG ze složky noexcuse-fg. Od příštího spuštění.",
         "look.start.fsr_fg_model.label": "Model generování snímků FSR",
-        "look.start.fsr_version.about": "Který upscaler AMD FSR pracuje. Auto: nejnovější, který karta umí. Od příštího spuštění.",
+        "look.start.fsr_version.about": "Který upscaler AMD FSR pracuje. Auto: nejnovější, který karta umí. Od příštího spuštění. Ponechte Auto: FSR 3.1 při testech shodil grafickou kartu.",
         "look.start.fsr_version.label": "Verze FSR",
         "look.start.fsr4_int8.about": "Zapnuto: FSR 4 použije soubor modelu INT8 ze složky fsr4-int8 v domovské složce Mars. Jde o neoficiální soubor, použití je na vlastní riziko. Vyžaduje generování snímků typu FSR 4. Projeví se po restartu.",
         "look.start.fsr4_int8.label": "Model FSR 4 INT8",
