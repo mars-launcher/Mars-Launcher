@@ -134,11 +134,17 @@ function cannot(){const d=$('#ask');d.innerHTML='';d.append(el('h2','',"The game
 /* ---------- play ---------- */
 const TILES=[['Quality','gear','picture_preset'],['Lighting','bulb','ray_tracing'],['Upscaling','grow','upscaler_mode'],['Frame Generation','bolt','frame_generation'],['Frame Limit','watch','frame_rate'],['Textures','cube','texture_detail']];
 function dock(){const D=$('#dock'),f=[...D.querySelectorAll('button')].indexOf(document.activeElement);D.innerHTML='';
- const p=el('button','play','<svg viewBox="0 0 50 56" aria-hidden="true"><path d="M1 6.500v43a5 5 0 0 0 7.500 4.300l37-21.500a5 5 0 0 0 0-8.600l-37-21.500A5 5 0 0 0 1 6.500Z"/></svg><span><b>Play</b><i></i></span>');p.querySelector('i').textContent={vulkan:'Vulkan mode',warp:'CPU mode'}[V.graphics_mode]||(HOST.lacks?'Not on this card':HOST.player);p.onclick=()=>{if(HOST.lacks&&!NAME[V.graphics_mode])return cannot();store();tell('play');say(window.HOST?'Starting the game':'This is a preview, so the game stays closed')};
- const g=el('div','start'),R=S.rage_mode,ro=V.rage_mode==='On',rb=el('button','glass rage',`<span>${icon('flame')}Rage Mode</span><b>${R.no?'Needs 10 GB':rageSays()}</b><i class="sw${ro?' on':''}"></i>`);rb.setAttribute('role','switch');rb.setAttribute('aria-checked',ro);rb.title=R.no||R.t;rb.disabled=!!R.no;rb.onclick=()=>{put('rage_mode',ro?'Off':'On');store()};g.append(p,rb);D.append(g);
+ const p=el('button','play','<em><svg viewBox="0 0 50 56" aria-hidden="true"><path d="M1 6.500v43a5 5 0 0 0 7.500 4.300l37-21.500a5 5 0 0 0 0-8.600l-37-21.500A5 5 0 0 0 1 6.500Z"/></svg></em><span><b>Play</b><i></i></span>');p.querySelector('i').textContent={vulkan:'Vulkan mode',warp:'CPU mode'}[V.graphics_mode]||(HOST.lacks?'Not on this card':HOST.player);p.onclick=()=>{if(HOST.lacks&&!NAME[V.graphics_mode])return cannot();store();tell('play');say(window.HOST?'Starting the game':'This is a preview, so the game stays closed')};
+ const g=el('div','start'),R=S.rage_mode,ro=V.rage_mode==='On',rb=el('button','glass rage',`<em>${icon('flame')}</em><span><small>Rage Mode</small><b>${R.no?'Needs 10 GB':rageSays()}</b></span><i class="sw${ro?' on':''}"></i>`);rb.setAttribute('role','switch');rb.setAttribute('aria-checked',ro);rb.title=R.no||R.t;rb.disabled=!!R.no;rb.onclick=()=>{put('rage_mode',ro?'Off':'On');store()};g.append(p,rb);D.append(g);
  TILES.forEach(([n,ic,k])=>{const c=choices(S[k]),x=V[k],v=k==='picture_preset'?x.replace(' (highest quality)',''):x+(k==='frame_rate'&&num(x)?' FPS':''),on=x!=='Off',two=c.length===2&&c[0]==='Off',set=o=>{put(k,o);store()};
-  const b=el('button','glass tile',`<span>${icon(ic)}${n}</span><b>${v}</b>${k==='ray_tracing'?`<i class="lamp${on?' on':''}"></i>`:two?`<i class="sw${on?' on':''}"></i>`:chev}`);
+  const b=el('button','glass tile',`<em>${icon(ic)}</em><span>${n}</span><b>${v}</b>${k==='ray_tracing'?`<i class="lamp${on?' on':''}"></i>`:two?`<i class="sw${on?' on':''}"></i>`:chev}`);
   if(two){b.setAttribute('role','switch');b.setAttribute('aria-checked',on);b.onclick=()=>set(on?c[0]:c[1])}else{b.setAttribute('aria-haspopup','listbox');b.setAttribute('aria-expanded','false');b.onclick=()=>openMenu(b,c,x,set)}D.append(b)});if(f>=0)D.querySelectorAll('button')[f]?.focus({preventScroll:true})}
+
+/* ---------- help: what every setting does, from the same data as Settings ---------- */
+function help(){const G=$('#guide'),J=$('#jump'),put=(e,t)=>(e.textContent=t,e);TABS.forEach(([t,groups])=>{const h=el('h2','',icon(TI[t])+'<span></span>');put(h.lastChild,t);G.append(h);
+ const j=put(el('button','btn'),t);j.onclick=()=>h.scrollIntoView({behavior:still?'auto':'smooth'});J.append(j);
+ groups.forEach(([g,gx,rows])=>{const L=rows.filter(r=>!r.hide);if(!L.length)return;G.append(put(el('h3'),g));const box=el('div','glass');L.forEach(r=>{const d=el('div','item','<b></b><div><p></p><small></small></div>'),only=[r.x,r.tag,gx].includes('nv')?'NVIDIA cards only. ':r.x==='amd'?'AMD cards only. ':'';
+  put(d.querySelector('b'),r.l);put(d.querySelector('p'),r.t);put(d.querySelector('small'),only+(why(r)||(r.c.length>9?`${r.c.length} choices, from ${r.c[0]} to ${r.c[r.c.length-1]}.`:`Choices: ${r.c.join(', ')}.`)+` Usual: ${r.d}.`));box.append(d)});G.append(box)})})}
 
 /* ---------- graphics card ---------- */
 const FAM={AMD:[['RDNA 4','RX 9000 cards'],['RDNA 3','RX 7000 cards'],['RDNA 2','RX 6000 cards'],['Polaris 20','RX 570 and RX 580']],
@@ -189,7 +195,7 @@ $('#again').onclick=()=>{looking();if(window.HOST)tell('look');else setTimeout(s
 /* ---------- planet and stars ---------- */
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches,mc=$('#mars'),MG=gl2(mc,true),lim=(a,x,b)=>Math.max(a,Math.min(b,x));let planet=null,stars=null,land=null,turn=3.12,clock=0,cam=1.15,last=0,run=0;
 /* how far down the window the horizon sits */
-const CAM={home:.459,settings:.93,card:.90,saves:.60};
+const CAM={home:.459,settings:.93,card:.90,saves:.60,help:.93};
 function prep(){if(!MG)return;const g=MG.g,fine=g.getExtension('EXT_color_buffer_float'),b=MG.prog(LAND),W=8192,H=1280,t=MG.target(W,H,true,fine?g.RG16F:g.RGBA8);g.enable(g.SCISSOR_TEST);for(let i=0;i<8;i++){g.scissor(i*1024,0,1024,H);MG.draw(b,W,H,{R:[W,H]});g.flush()}g.disable(g.SCISSOR_TEST);
  g.bindFramebuffer(g.FRAMEBUFFER,null);g.bindTexture(g.TEXTURE_2D,t.t);g.generateMipmap(g.TEXTURE_2D);for(const[p,v]of[[g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR],[g.TEXTURE_MAG_FILTER,g.LINEAR],[g.TEXTURE_WRAP_S,g.REPEAT],[g.TEXTURE_WRAP_T,g.MIRRORED_REPEAT]])g.texParameteri(g.TEXTURE_2D,p,v);const x=g.getExtension('EXT_texture_filter_anisotropic');if(x)g.texParameterf(g.TEXTURE_2D,x.TEXTURE_MAX_ANISOTROPY_EXT,8);
  g.deleteFramebuffer(t.f);g.deleteProgram(b);land=t.t;planet=MG.prog(PLANET);last=performance.now();kick()}
@@ -211,6 +217,6 @@ addEventListener('keydown',e=>{if(e.key==='F5'||e.ctrlKey&&/^[rpsfgu]$/i.test(e.
  else if(page==='settings'&&/^[qe]$/i.test(e.key)){const i=TABS.findIndex(t=>t[0]===tab)+(e.key.toLowerCase()==='e'?1:-1);setTab(TABS[(i+TABS.length)%TABS.length][0])}
  else if(page==='settings'&&(e.key==='ArrowDown'||e.key==='ArrowUp')&&e.target.type!=='range'&&!menuEl){e.preventDefault();const R=[...document.querySelectorAll('.row')],i=R.findIndex(r=>r.dataset.k===at),n=R[Math.max(0,Math.min(R.length-1,i+(e.key==='ArrowDown'?1:-1)))];n?.querySelector('[aria-checked=true],button,input')?.focus();n?.scrollIntoView({block:'nearest'})}});
 let rz;addEventListener('resize',()=>{closeMenu();place();clearTimeout(rz);rz=setTimeout(sky,140);last=0;kick()});
-tabsDraw();list();saves();dock();const from=location.hash.slice(1);go(CAM[from]?from:'home');place();if(still)cam=CAM[page];sky();if(MG)stars=MG.prog(STAR_F,STAR_V);last=performance.now();kick();setTimeout(prep,60);
+tabsDraw();list();saves();dock();help();const from=location.hash.slice(1);go(CAM[from]?from:'home');place();if(still)cam=CAM[page];sky();if(MG)stars=MG.prog(STAR_F,STAR_V);last=performance.now();kick();setTimeout(prep,60);
 if(window.HOST){tell('look');tell('shaders');tell('card')}
 tell('ready');
