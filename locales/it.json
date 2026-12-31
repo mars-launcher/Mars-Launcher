@@ -723,7 +723,7 @@
         "look.start.fps_line.label": "FPS in alto (F4)",
         "look.start.fsr_fg_model.about": "Quello di AMD, o FSR 4 di NoExcuse-FG dalla cartella noexcuse-fg. Dal prossimo avvio.",
         "look.start.fsr_fg_model.label": "Modello di generazione FSR",
-        "look.start.fsr_version.about": "Quale upscaler FSR di AMD lavora. Auto: il più recente che la scheda supporta. Dal prossimo avvio. Lasciate Auto: nei test FSR 3.1 ha bloccato la scheda grafica.",
+        "look.start.fsr_version.about": "Quale upscaler FSR di AMD lavora. Auto: il più recente che la scheda supporta. Dal prossimo avvio. FSR 3.1 non si può scegliere: nei test ha mandato in crash la scheda grafica.",
         "look.start.fsr_version.label": "Versione FSR",
         "look.start.fsr4_int8.about": "On: FSR 4 usa il file dell'upscaler INT8 che metti nella cartella fsr4-int8 della home di Mars (non il file di AMD, a tuo rischio). Per FSR 4. Riavvia per applicare.",
         "look.start.fsr4_int8.label": "Modello FSR 4 INT8",

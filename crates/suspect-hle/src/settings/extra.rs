@@ -463,7 +463,7 @@ pub(super) const STARTS: &[Start] = &[
     Start {
         key: "fsr_version",
         store: Store::Menu,
-        values: &[("auto", "Auto"), ("4", "FSR 4.1"), ("3", "FSR 3.1"), ("2", "FSR 2.3")],
+        values: &[("auto", "Auto"), ("4", "FSR 4.1"), ("2", "FSR 2.3")],
         first: Some("SUSPECT_NATIVE_FSR_VERSION"),
     },
     Start {

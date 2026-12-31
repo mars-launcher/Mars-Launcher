@@ -840,9 +840,10 @@ pub const SETTINGS: &[Setting] = &[
         key: "fsr_version",
         page: Page::Picture,
         label: "FSR version",
-        about: "Which of AMD's FSR upscalers works. Auto: the newest your card can use (4.1 on an RX 6000 or newer). Keep Auto: 3.1 crashed the graphics card in testing. From the next start.",
+        about: "Which of AMD's FSR upscalers works. Auto: the newest your card can use (4.1 on an RX 6000 or newer). 3.1 cannot be picked: it crashed the graphics card in testing. From the next start.",
         target: Target::FsrVersion,
-        choices: &[c("auto", 0.0), c("4", 4.0), c("3", 3.0), c("2", 2.0)],
+        // (No 3: FSR 3.1.6 took the card down twice in testing.)
+        choices: &[c("auto", 0.0), c("4", 4.0), c("2", 2.0)],
         when: When::Start("AMD's library is loaded once, before the game begins"),
         env: Some("SUSPECT_NATIVE_FSR_VERSION"),
     },

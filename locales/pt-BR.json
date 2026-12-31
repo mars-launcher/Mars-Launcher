@@ -722,7 +722,7 @@
         "look.start.fps_line.label": "FPS no topo (F4)",
         "look.start.fsr_fg_model.about": "O da AMD ou o FSR 4 do NoExcuse-FG, da pasta noexcuse-fg. A partir da próxima inicialização.",
         "look.start.fsr_fg_model.label": "Modelo de geração do FSR",
-        "look.start.fsr_version.about": "Qual upscaler FSR da AMD trabalha. Auto: o mais novo que a placa aceita. A partir da próxima inicialização. Deixe em Auto: nos testes o FSR 3.1 travou a placa de vídeo.",
+        "look.start.fsr_version.about": "Qual upscaler FSR da AMD trabalha. Auto: o mais novo que a placa suporta. A partir do próximo início. Não dá para escolher o FSR 3.1: ele travou a placa de vídeo nos testes.",
         "look.start.fsr_version.label": "Versão do FSR",
         "look.start.fsr4_int8.about": "Ligado: o FSR 4 usa o arquivo do upscaler INT8 que você colocar na pasta fsr4-int8 dentro da pasta do Mars (não é o arquivo da própria AMD, por sua conta e risco). Para FG do tipo FSR 4. Reinicie para aplicar.",
         "look.start.fsr4_int8.label": "Modelo FSR 4 INT8",
