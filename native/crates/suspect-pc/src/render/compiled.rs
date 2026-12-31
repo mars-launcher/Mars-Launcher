@@ -8,11 +8,13 @@
 //!
 //! Both are written at their ends only, a blob before its entry. So what a run leaves that is killed is whole up to some entry, and what
 //! stands behind that one is cut off when the files are opened next. Of two entries with a name the later counts.
+//!
+//! Another folder with these two files, as of a second PC with the same card and driver, can be added to them ([`IMPORT`]).
 use std::collections::{HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::hash::Hasher;
 use std::os::windows::fs::{FileExt, OpenOptionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{SyncSender, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -30,6 +32,8 @@ use crate::system::{Patience, roomy};
 pub(super) const CODE: &str = "pipelines.bin";
 pub(super) const LIST: &str = "pipelines.list";
 const TAG: &[u8; 8] = b"HPCPIPE1";
+/// The switch that names a folder with another [`CODE`] and [`LIST`], whose pipelines are added to the ones kept here.
+const IMPORT: &str = "SUSPECT_NATIVE_PIPELINE_IMPORT";
 /// The bytes in front, in both files.
 pub(super) const HEAD: usize = 64;
 /// An entry: the blob's name (16), its place in the file and its length (8 each), its sum, and the sum of all that (8 each).
@@ -46,6 +50,16 @@ struct Place {
     at: u64,
     len: u64,
     sum: u64,
+}
+
+/// What became of the entries of another folder ([`Compiled::import`]).
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct Imported {
+    added: u64,
+    /// Their name is here already.
+    skipped: u64,
+    /// Cut off or damaged, or they could not be written.
+    rejected: u64,
 }
 
 /// See the module.
@@ -226,6 +240,67 @@ impl Compiled {
         Ok(Compiled { code, known, coming, to_write: Some(to_write), writer: Some(writer), counts })
     }
 
+    /// Does what [`IMPORT`] says, if it says something. `head`: the one these files were opened with.
+    pub(super) fn import_asked(&self, head: [u8; HEAD]) {
+        let Some(from) = std::env::var_os(IMPORT).filter(|v| !v.is_empty()).map(PathBuf::from) else { return };
+        match self.import(&from, head) {
+            Ok(Imported { added, skipped, rejected }) => {
+                tracing::info!("PC renderer: pipelines of {}: {added} added, {skipped} skipped, {rejected} rejected", from.display());
+            }
+            Err(why) => tracing::warn!("PC renderer: pipelines are not taken from {}: {why}", from.display()),
+        }
+    }
+
+    /// Adds what the two files of another folder have and these have not. That folder is only read. Both its files have to begin with `head`:
+    /// else it is an error and nothing is taken. What is added is written as [`Compiled::put`] writes, and is there when this returns.
+    pub(super) fn import(&self, from: &Path, head: [u8; HEAD]) -> Result<Imported, String> {
+        let file = |name: &str| -> Result<File, String> {
+            let path = from.join(name);
+            let of = |e: std::io::Error| format!("{}: {e}", path.display());
+            let file = File::open(&path).map_err(of)?;
+            let mut have = [0; HEAD];
+            read_all(&file, &mut have, 0).map_err(of)?;
+            if have != head {
+                return Err(format!("{}: it is for another card, driver or Direct3D", path.display()));
+            }
+            Ok(file)
+        };
+        let (code, list) = (file(CODE)?, file(LIST)?);
+        let of = |e: std::io::Error| format!("{}: {e}", from.display());
+        // (The list first: a blob is written before its entry, so all it names is in the other file by then.)
+        let mut entries = vec![0; (list.metadata().map_err(of)?.len() as usize).saturating_sub(HEAD)];
+        read_all(&list, &mut entries, HEAD as u64).map_err(of)?;
+        let code_len = code.metadata().map_err(of)?.len();
+
+        let (whole, cut) = entries.as_chunks::<ENTRY>();
+        let mut came = Imported { rejected: u64::from(!cut.is_empty()), ..Imported::default() };
+        let not_written = self.not_written();
+        // (Of two entries with a name the later counts: so from the end.)
+        for e in whole.iter().rev() {
+            let Some((name, p)) = read_entry(e).filter(|(_, p)| p.len > 0 && p.at >= HEAD as u64 && p.at.checked_add(p.len).is_some_and(|to| to <= code_len)) else {
+                came.rejected += 1;
+                continue;
+            };
+            if self.has(name) {
+                came.skipped += 1;
+                continue;
+            }
+            let mut blob = vec![0; p.len as usize];
+            if read_all(&code, &mut blob, p.at).is_err() || sum(&blob) != p.sum {
+                came.rejected += 1;
+                continue;
+            }
+            self.put(name, blob);
+            came.added += 1;
+        }
+        while !lock(&self.coming).is_empty() && self.writer.as_ref().is_some_and(|w| !w.is_finished()) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let lost = (self.not_written() - not_written).min(came.added);
+        (came.added, came.rejected) = (came.added - lost, came.rejected + lost);
+        Ok(came)
+    }
+
     /// Something is kept under a name, or will be soon.
     pub(crate) fn has(&self, name: Name) -> bool {
         lock(&self.coming).contains(&name) || lock(&self.known).contains_key(&name)
@@ -363,6 +438,76 @@ pub(super) mod tests {
         assert_eq!(open(2).len(), 0);
         assert_eq!((size(CODE), size(LIST)), (HEAD as u64, HEAD as u64));
         let _ = std::fs::remove_dir_all(&at);
+    }
+
+    /// Keeps a blob of its own under each of these names, in this order.
+    fn store(at: &Path, head: [u8; HEAD], names: &[u8]) {
+        let kept = Compiled::open(at, head).expect("the files");
+        names.iter().for_each(|&n| kept.put(n.into(), blob(n, 100 * usize::from(n))));
+    }
+
+    /// Both files of a folder, whole.
+    fn both(at: &Path) -> [Vec<u8>; 2] {
+        [CODE, LIST].map(|name| std::fs::read(at.join(name)).unwrap())
+    }
+
+    #[test]
+    fn another_folder_adds_what_is_not_here() {
+        let (from, at) = (folder("import-from"), folder("import-into"));
+        let head = [7; HEAD];
+        store(&from, head, &[1, 2, 3]);
+        // A second one of a name: it is the later that counts.
+        Compiled::open(&from, head).unwrap().put(3, blob(99, 77));
+        let before = both(&from);
+        let kept = Compiled::open(&at, head).unwrap();
+        kept.put(1, blob(50, 10));
+        while !lock(&kept.coming).is_empty() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(kept.import(&from, head), Ok(Imported { added: 2, skipped: 2, rejected: 0 }));
+        assert_eq!((kept.get(1), kept.get(2), kept.get(3)), (Some(blob(50, 10)), Some(blob(2, 200)), Some(blob(99, 77))));
+        assert_eq!(kept.import(&from, head), Ok(Imported { added: 0, skipped: 4, rejected: 0 }));
+        drop(kept);
+        assert_eq!(Compiled::open(&at, head).unwrap().len(), 3);
+        assert!(both(&from) == before);
+        let _ = (std::fs::remove_dir_all(&from), std::fs::remove_dir_all(&at));
+    }
+
+    #[test]
+    fn nothing_is_taken_from_a_folder_of_another_card_or_driver() {
+        let (from, at) = (folder("import-other-from"), folder("import-other-into"));
+        store(&from, [8; HEAD], &[1, 2]);
+        store(&at, [7; HEAD], &[9]);
+        let before = (both(&from), both(&at));
+        let kept = Compiled::open(&at, [7; HEAD]).unwrap();
+        assert!(kept.import(&from, [7; HEAD]).is_err());
+        assert!(kept.import(&from.join("not there"), [7; HEAD]).is_err());
+        drop(kept);
+        assert!((both(&from), both(&at)) == before);
+        let _ = (std::fs::remove_dir_all(&from), std::fs::remove_dir_all(&at));
+    }
+
+    #[test]
+    fn what_is_cut_off_or_damaged_in_another_folder_is_left_there() {
+        let (from, at) = (folder("import-damaged-from"), folder("import-damaged-into"));
+        let head = [7; HEAD];
+        store(&from, head, &[1, 2, 3, 4]);
+        store(&at, head, &[9]);
+        // The first blob is not what was written, the second entry is not, the last blob is cut off, and so is an entry behind it.
+        let [mut code, mut list] = both(&from);
+        code[HEAD] ^= 1;
+        code.pop();
+        list[HEAD + ENTRY + 20] ^= 1;
+        list.extend([0; 9]);
+        std::fs::write(from.join(CODE), code).unwrap();
+        std::fs::write(from.join(LIST), list).unwrap();
+        let kept = Compiled::open(&at, head).unwrap();
+        assert_eq!(kept.import(&from, head), Ok(Imported { added: 1, skipped: 0, rejected: 4 }));
+        drop(kept);
+        let kept = Compiled::open(&at, head).unwrap();
+        assert_eq!((kept.len(), kept.get(3), kept.get(9)), (2, Some(blob(3, 300)), Some(blob(9, 900))));
+        drop(kept);
+        let _ = (std::fs::remove_dir_all(&from), std::fs::remove_dir_all(&at));
     }
 
     #[test]

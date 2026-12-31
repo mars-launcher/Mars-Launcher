@@ -72,7 +72,7 @@ pub(super) fn known(places: &Places) -> Vec<PathBuf> {
 pub(super) fn kept(device: &ID3D12Device, queue: &ID3D12CommandQueue, folder: Option<&Path>) -> (Option<Compiled>, Option<Drawn>, Vec<Wanted>) {
     let Some(folder) = folder else { return (None, None, Vec::new()) };
     let say = |why: String| tracing::warn!(why, "PC renderer: pipelines are not kept");
-    let compiled = compiled::card(device).and_then(|head| Compiled::open(folder, head));
+    let compiled = compiled::card(device).and_then(|head| Compiled::open(folder, head).inspect(|all| all.import_asked(head)));
     let compiled = compiled.and_then(|all| sampler_places::hold(device, queue, folder).map(|()| all)).map_err(say).ok();
     if compiled.is_some() {
         let own = driver::with_its_own(device);
