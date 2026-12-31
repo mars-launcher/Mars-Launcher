@@ -630,7 +630,7 @@ Rows of the tab shown dimmed, not in this build (the part of Darner's renderer t
 
 ## OptiScaler and NoExcuse-FG
 
-Neither is part of Mars or its repository: the player downloads them and puts their files into the Mars folder (`SUSPECT_NATIVE_HOME`, else `%LOCALAPPDATA%\mars`).
+Neither is part of Mars or its repository: the player downloads them and puts their files into the Mars folder (`SUSPECT_NATIVE_HOME`, else `%LOCALAPPDATA%\mars`). A start of the game makes both folders, each with a `PUT FILES HERE.txt`.
 
 * `optiscaler\`: the files of an OptiScaler release. The launcher's **OptiScaler** switch (`optiscaler = 1` in `mars.ini`) puts them beside the game's program before a start, `OptiScaler.dll` as `dxgi.dll` (`winmm.dll` in Vulkan mode), and takes them away before the next one. `OptiScaler.ini` stays there, with what was saved in OptiScaler's menu.
 * `noexcuse-fg\`: NoExcuse-FG's `amd_fidelityfx_framegeneration_dx12.dll` and `rdna3_mlfg.ini`, after its own `setup_shaders.bat` was run. **FSR frame generation model** = NoExcuse takes them in the place of AMD's, with and without OptiScaler.

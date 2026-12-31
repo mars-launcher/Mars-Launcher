@@ -14,6 +14,29 @@ const DLL: &str = "OptiScaler.dll";
 const INI: &str = "OptiScaler.ini";
 const FRAMES: &str = "amd_fidelityfx_framegeneration_dx12.dll";
 
+const README: &str = "PUT FILES HERE.txt";
+const OPTISCALER_SAYS: &str = "OptiScaler is not part of Mars. Get it from https://github.com/optiscaler/OptiScaler\r\n\r\n\
+1. Copy all the files of a release into this folder (the .dll and .ini files are the ones used).\r\n\
+2. In the Mars launcher, turn OptiScaler on.\r\n\
+3. In the game, Insert opens OptiScaler's menu.\r\n";
+const NOEXCUSE_SAYS: &str = "NoExcuse-FG is not part of Mars. Get it from https://github.com/versodv/noexcuse-fg and read its licence.\r\n\r\n\
+1. Run its setup_shaders.bat once. If it stops with 'Cannot find drive', name AMD's file yourself:\r\n\
+   setup_shaders.bat -OrigDll \"...\\amd_fidelityfx_framegeneration_dx12.dll\"\r\n\
+   That is AMD's own file, version 4.0.2, from AMD's FidelityFX SDK 2.4.0 (folder Kits\\FidelityFX\\signedbin).\r\n\
+2. Copy NoExcuse-FG's amd_fidelityfx_framegeneration_dx12.dll (the small one, about 9 MB) and rdna3_mlfg.ini into this folder.\r\n\
+3. In the game's F1 menu: frame generation made by FSR, FSR frame generation model NoExcuse FSR 4. Then restart the game.\r\n";
+
+/// The two folders the player fills, each saying what goes into it.
+pub(super) fn folders(home: &Path) {
+    for (folder, says) in [("optiscaler", OPTISCALER_SAYS), ("noexcuse-fg", NOEXCUSE_SAYS)] {
+        let folder = home.join(folder);
+        let readme = folder.join(README);
+        if !readme.exists() {
+            let _ = std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(&readme, says));
+        }
+    }
+}
+
 /// Takes away what was put there for the last start.
 pub(super) fn remove(native: &Path) -> Result<()> {
     let note = native.join(NOTE);
@@ -100,11 +123,15 @@ mod tests {
         std::fs::write(home.join("noexcuse-fg").join(FRAMES), "noexcuse").unwrap();
         std::fs::write(home.join("settings.ini"), "fsr_fg_model = noexcuse\r\n").unwrap();
         std::fs::write(native.join("libxess.dll"), "another's").unwrap();
+        folders(&home);
+        assert!(home.join("noexcuse-fg").join(README).is_file() && home.join("optiscaler").join(README).is_file());
         let says = |name: &str| std::fs::read_to_string(native.join(name)).ok();
 
         start(&native, &home, Some(&home.join("settings.ini")), false);
         assert_eq!([says("dxgi.dll"), says(FRAMES), says("libxess.dll")], ["opti", "noexcuse", "another's"].map(|s| Some(s.to_owned())));
         assert_eq!(says("setup_windows.bat"), None);
+        // (The instructions stay in their folder.)
+        assert_eq!(says(README), None);
         remove(&native).unwrap();
         assert_eq!([says("dxgi.dll"), says(FRAMES), says(NOTE)], [None, None, None]);
         assert_eq!([says(INI), says("libxess.dll")], ["opti", "another's"].map(|s| Some(s.to_owned())));
