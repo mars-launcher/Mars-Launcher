@@ -107,12 +107,12 @@ fn the_player_s_upscaler_takes_the_place_of_amd_s_in_a_copy() {
     std::fs::create_dir_all(&amd).unwrap();
     std::fs::write(amd.join(LIBRARY), "loader").unwrap();
     std::fs::write(amd.join(UPSCALER), "amd's").unwrap();
-    assert!(with_own(&home, &amd).unwrap_err().contains("is not there"));
+    assert!(with_own(&home, &amd, &[OWN_UPSCALER]).unwrap_err().contains("is not there"));
     std::fs::create_dir_all(home.join("fsr4-int8")).unwrap();
     // (Of the same length: it is the bytes that count.)
     for theirs in ["own 1", "own 2"] {
         std::fs::write(home.join("fsr4-int8").join(UPSCALER), theirs).unwrap();
-        let made = with_own(&home, &amd).unwrap();
+        let made = with_own(&home, &amd, &[OWN_UPSCALER]).unwrap();
         assert_eq!([LIBRARY, UPSCALER].map(|n| std::fs::read_to_string(made.join(n)).unwrap()), ["loader", theirs]);
     }
     assert_eq!(std::fs::read_to_string(amd.join(UPSCALER)).unwrap(), "amd's");
@@ -121,10 +121,10 @@ fn the_player_s_upscaler_takes_the_place_of_amd_s_in_a_copy() {
     std::fs::create_dir_all(&other).unwrap();
     std::fs::write(other.join(LIBRARY), "another").unwrap();
     std::fs::write(amd.join("amd_fidelityfx_more_dx12.dll"), "more").unwrap();
-    with_own(&home, &amd).unwrap();
+    with_own(&home, &amd, &[OWN_UPSCALER]).unwrap();
     assert!(made.join("amd_fidelityfx_more_dx12.dll").is_file());
     for from in [&other, &made] {
-        assert_eq!(with_own(&home, from).unwrap(), made);
+        assert_eq!(with_own(&home, from, &[OWN_UPSCALER]).unwrap(), made);
         assert_eq!([LIBRARY, UPSCALER].map(|n| std::fs::read_to_string(made.join(n)).unwrap()), ["another", "own 2"]);
         assert!(!made.join("amd_fidelityfx_more_dx12.dll").exists());
     }
@@ -206,4 +206,31 @@ fn the_library_makes_a_picture_larger() {
     }
     let complaints = gpu.complaints();
     assert!(complaints.is_empty(), "{}", complaints.join(" | "));
+}
+
+#[test]
+fn a_version_is_picked_by_its_main_number_and_noexcuse_waits_for_its_setup() {
+    let have = [(7u64, "4.1.2".to_owned()), (3, "3.1.6".to_owned()), (2, "2.3.4".to_owned())];
+    assert_eq!([4, 3, 2, 5].map(|main| pick(&have, main)), [Some(7), Some(3), Some(2), None]);
+    let root = std::env::temp_dir().join(format!("mars-noexcuse-{}", std::process::id()));
+    let (home, local, amd) = (root.join("home"), root.join("local"), root.join("amd"));
+    let put = |path: PathBuf, text: &str| {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    for file in [LIBRARY, UPSCALER, generated::PART] {
+        put(amd.join(file), "amd's");
+    }
+    assert!(noexcuse(&home, Some(&local)).unwrap_err().contains("is not there"));
+    put(home.join("noexcuse-fg").join(generated::PART), "theirs");
+    assert!(noexcuse(&home, Some(&local)).unwrap_err().contains("setup was not run"));
+    put(local.join("RDNA3-MLFG").join("fsr402_core.dll"), "core");
+    let theirs = noexcuse(&home, Some(&local)).unwrap();
+    let made = with_own(&home, &amd, &theirs).unwrap();
+    let read = |name: &str| std::fs::read_to_string(made.join(name)).unwrap();
+    assert_eq!([read(generated::PART), read(UPSCALER)], ["theirs", "amd's"]);
+    // Without it, AMD's own part is back.
+    with_own(&home, &amd, &[]).unwrap();
+    assert_eq!(read(generated::PART), "amd's");
+    std::fs::remove_dir_all(&root).unwrap();
 }

@@ -592,6 +592,18 @@ pub(super) const STARTS: &[Start] = &[
     // Darner's F1 > Frame generation and Display and info rows the base had not
     // (`suspect-native run` sets their variables: `apps/suspect/src/display_rows.rs`).
     Start { key: "fsr4_int8", store: Store::Menu, values: OFF_ON, first: Some("SUSPECT_NATIVE_FSR4_INT8") },
+    Start {
+        key: "fsr_version",
+        store: Store::Menu,
+        values: &[("auto", "Auto"), ("4", "FSR 4.1"), ("3", "FSR 3.1"), ("2", "FSR 2.3")],
+        first: Some("SUSPECT_NATIVE_FSR_VERSION"),
+    },
+    Start {
+        key: "fsr_fg_model",
+        store: Store::Menu,
+        values: &[("amd", "AMD"), ("noexcuse", "NoExcuse FSR 4")],
+        first: Some("SUSPECT_NATIVE_FSR_FG_MODEL"),
+    },
     Start { key: "movie_gate", store: Store::Menu, values: OFF_ON, first: Some("SUSPECT_NATIVE_MOVIE_GATE") },
     // The words over the picture when the view changes (`crate::settings::change_first_person`).
     Start { key: "view_notice", store: Store::Menu, values: SHOWN_HIDDEN, first: None },

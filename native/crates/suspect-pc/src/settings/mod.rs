@@ -395,6 +395,8 @@ fn tell(o: &Opt) {
         Target::RrPreset => crate::render::rr::ask_model(value.map_or(0, |v| v as u32)),
         Target::RrRaw => crate::render::rr::ask_raw(value == Some(1.0)),
         Target::Fsr4Int8 => crate::render::fsr::ask_own(value == Some(1.0)),
+        Target::FsrVersion => crate::render::fsr::ask_version(value.map_or(0, |v| v as u32)),
+        Target::FsrFgModel => crate::render::fsr::ask_noexcuse(value == Some(1.0)),
         Target::RayReconstruction => crate::render::rr::ask(value == Some(1.0)),
         Target::Sharpening => crate::render::sharpen::ask(value),
         Target::Sharpener => crate::render::sharpen::ask_kind(value.map_or(0, |v| v as u32)),

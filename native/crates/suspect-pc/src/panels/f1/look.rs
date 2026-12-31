@@ -260,7 +260,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
                 "look.section.output",
                 &["resolution", "*console", "+aspect_ratio", "+supersampling", "+stretch", "+pause_bars", "+cutscene_bars", "upscaler", "upscaler_mode", "scaling_mode", "frame_rate", "reflex", "frame_warp", "frame_warp_reach", "+adapter"],
             ),
-            ("look.section.upscaler", &["+dlss_preset", "upscaler_sharpening", "+sharpener"]),
+            ("look.section.upscaler", &["+fsr_version", "+dlss_preset", "upscaler_sharpening", "+sharpener"]),
             ("look.section.detail", &["+mip_bias", "+aniso", "taa", "draw_distance", "vrs"]),
             ("look.section.world", &["crowd_density", "traffic_density"]),
             ("look.section.ray_tracing", &["+ray_tracing", "+ray_reconstruction", "+rr_preset", "+rr_raw", "reflection_quality", "+hw_rt_host", "+hw_rt_positions", "+hw_rt_compact"]),
@@ -317,7 +317,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
     (
         "look.tab.frames",
         &[
-            ("look.section.generation", &["frame_generation", "frame_generator", "stay_under_screen", "+fg_backend", "+fsr4_int8", "+cutscene_gate", "+movie_gate"]),
+            ("look.section.generation", &["frame_generation", "frame_generator", "stay_under_screen", "+fg_backend", "+fsr_fg_model", "+fsr4_int8", "+cutscene_gate", "+movie_gate"]),
             ("look.section.compat", &["+mfg_unlocker", "+force_mfg_rtx40"]),
         ],
     ),

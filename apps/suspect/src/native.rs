@@ -19,6 +19,7 @@ pub(crate) mod compat;
 mod driver_cache;
 mod label;
 mod making;
+mod optiscaler;
 mod parts;
 mod prepare;
 mod programs;
@@ -147,7 +148,11 @@ fn native(game: &Path, console: Option<crate::Console>, beside: &Path, folder: &
             None if chosen.mode == compat::Mode::Vulkan => println!("native         Vulkan mode: {card}"),
             None => {}
         }
+        optiscaler::remove(folder)?;
         compat::prepare(folder, &home, &config.cache_dir, &chosen)?;
+        if kept("optiscaler").as_deref() == Some("1") && chosen.mode != compat::Mode::Warp {
+            optiscaler::start(folder, &home, crate::title::settings_file(game).as_deref(), chosen.mode == compat::Mode::Vulkan);
+        }
         driver_cache::before_start(driver_cache::polaris());
     }
     let cvv = cvv && chosen.mode == compat::Mode::Native;

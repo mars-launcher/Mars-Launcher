@@ -67,6 +67,8 @@ pub enum Target {
     RrRaw,
     /// The player's own build of FSR 4's upscaler in the place of AMD's: 0 off, 1 on.
     Fsr4Int8,
+    FsrVersion,
+    FsrFgModel,
     /// DLSS 5 neural rendering on the finished picture
     /// (`suspect_gpu::dlss::nr`, experimental): 0 off, 1 on.
     NeuralRendering,
@@ -177,6 +179,8 @@ impl Target {
             Target::HudPlacement => Some("centered"),
             Target::HudScale => Some("100%"),
             Target::RayReconstruction | Target::Fsr4Int8 => Some("off"),
+            Target::FsrVersion => Some("auto"),
+            Target::FsrFgModel => Some("amd"),
             Target::DlssPreset => Some("m, k at native"),
             Target::RrPreset => Some("auto"),
             Target::RrRaw => Some("off"),
@@ -229,6 +233,8 @@ impl Target {
             | Target::RrPreset
             | Target::RrRaw
             | Target::Fsr4Int8
+            | Target::FsrVersion
+            | Target::FsrFgModel
             | Target::NeuralRendering
             | Target::NeuralRenderingScale
             | Target::FrameGeneration
@@ -827,6 +833,26 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("k", 11.0), c("j", 10.0), c("m", 13.0), c("l", 12.0)],
         when: When::Now,
         env: Some("SUSPECT_NATIVE_DLSS_PRESET"),
+    },
+    Setting {
+        key: "fsr_version",
+        page: Page::Picture,
+        label: "FSR version",
+        about: "Which of AMD's FSR upscalers works. Auto: the newest your card can use (4.1 on an RX 6000 or newer). From the next start.",
+        target: Target::FsrVersion,
+        choices: &[c("auto", 0.0), c("4", 4.0), c("3", 3.0), c("2", 2.0)],
+        when: When::Restart,
+        env: Some("SUSPECT_NATIVE_FSR_VERSION"),
+    },
+    Setting {
+        key: "fsr_fg_model",
+        page: Page::Picture,
+        label: "FSR frame generation model",
+        about: "AMD's own (3.1 before the RX 9000), or NoExcuse-FG's FSR 4, which you put into the folder noexcuse-fg in the Mars folder yourself. From the next start.",
+        target: Target::FsrFgModel,
+        choices: &[c("amd", 0.0), c("noexcuse", 1.0)],
+        when: When::Restart,
+        env: Some("SUSPECT_NATIVE_FSR_FG_MODEL"),
     },
     Setting {
         key: "fsr4_int8",

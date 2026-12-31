@@ -460,6 +460,18 @@ pub(super) const STARTS: &[Start] = &[
     // Darner's F1 > Frame generation and Display and info rows the base had not
     // (`suspect-native run` sets their variables: `apps/suspect/src/display_rows.rs`).
     Start { key: "fsr4_int8", store: Store::Menu, values: OFF_ON, first: Some("SUSPECT_NATIVE_FSR4_INT8") },
+    Start {
+        key: "fsr_version",
+        store: Store::Menu,
+        values: &[("auto", "Auto"), ("4", "FSR 4.1"), ("3", "FSR 3.1"), ("2", "FSR 2.3")],
+        first: Some("SUSPECT_NATIVE_FSR_VERSION"),
+    },
+    Start {
+        key: "fsr_fg_model",
+        store: Store::Menu,
+        values: &[("amd", "AMD"), ("noexcuse", "NoExcuse FSR 4")],
+        first: Some("SUSPECT_NATIVE_FSR_FG_MODEL"),
+    },
     Start { key: "movie_gate", store: Store::Menu, values: OFF_ON, first: Some("SUSPECT_NATIVE_MOVIE_GATE") },
     Start { key: "cutscene_gate", store: Store::Menu, values: OFF_ON, first: Some("SUSPECT_NATIVE_CUTSCENE_GATE") },
     Start { key: "force_mfg_rtx40", store: Store::Menu, values: OFF_ON, first: Some("SUSPECT_NATIVE_FORCE_MFG_RTX40") },
@@ -1711,7 +1723,7 @@ mod tests {
             ("ds_lightbar", "dynamic"), ("ds_trigger_strength", "strong"), ("ds_trigger_strength_left", "same"),
             ("ds_trigger_strength_right", "same"), ("ds_triggers", "auto"), ("dsp_gain", "1"), ("dualsense", "auto"),
             ("early_depth", "1"), ("english_keyboard", "0"), ("fg_backend", "auto"), ("fog_cap", "1"),
-            ("force_mfg_rtx40", "0"), ("fps_line", "1"), ("fsr4_int8", "0"), ("game_keyboard", "1"), ("generic_pads", "1"), ("haptics_gain", "8"),
+            ("force_mfg_rtx40", "0"), ("fps_line", "1"), ("fsr4_int8", "0"), ("fsr_fg_model", "amd"), ("fsr_version", "auto"), ("game_keyboard", "1"), ("generic_pads", "1"), ("haptics_gain", "8"),
             ("hdr", "0"), ("hdr_max_nits", "auto"), ("hdr_paper_white", "150"), ("heat_haze", "1"), ("hid_pads", "1"),
             ("keep_awake", "1"), ("leave_out", ""), ("lens_flare", "0"), ("light_estimate", "0.8"), ("map_drag_invert", "0"),
             ("map_drag_sensitivity", "2.5"), ("map_key_speed", ""), ("menu_graphs", "1"), ("menu_layout", "middle"),

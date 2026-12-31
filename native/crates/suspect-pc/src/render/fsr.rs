@@ -7,7 +7,7 @@
 use std::ffi::{CStr, c_void};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::*};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::*};
 
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
@@ -30,12 +30,51 @@ pub(crate) fn ask_own(on: bool) {
     OWN.store(on, Relaxed);
 }
 
-/// AMD's folder with the player's upscaler (`home`\fsr4-int8) in the place of AMD's: a copy, `home`\amd-fidelityfx-int8, as in Darner.
-fn with_own(home: &Path, amd: &Path) -> Result<PathBuf, String> {
-    let theirs = home.join("fsr4-int8").join(UPSCALER);
-    if !theirs.is_file() {
-        return Err(format!("{} is not there", theirs.display()));
+/// The player wants NoExcuse-FG's frame generation (FSR 4) in the place of AMD's. Counts at the start.
+static NOEXCUSE: AtomicBool = AtomicBool::new(false);
+pub(crate) fn ask_noexcuse(on: bool) {
+    NOEXCUSE.store(on, Relaxed);
+}
+
+/// The main number of the upscaler the player wants (4, 3 or 2); 0: the newest for the card. Counts at the start.
+static MAIN: AtomicU32 = AtomicU32::new(0);
+pub(crate) fn ask_version(main: u32) {
+    MAIN.store(main, Relaxed);
+}
+/// That version's number in the library, once it is asked what it has.
+static CHOSEN: OnceLock<u64> = OnceLock::new();
+
+/// The number of the newest version with this main number.
+fn pick(have: &[(u64, String)], main: u32) -> Option<u64> {
+    let begins = format!("{main}.");
+    have.iter().find(|(_, name)| name.starts_with(&begins)).map(|(id, _)| *id)
+}
+
+/// Each file the player brings: the folder in `home` it lies in, and its name.
+type Theirs = (&'static str, &'static str);
+const OWN_UPSCALER: Theirs = ("fsr4-int8", UPSCALER);
+const NOEXCUSE_FG: Theirs = ("noexcuse-fg", generated::PART);
+
+/// NoExcuse-FG's files to take, once its own setup was run: that leaves AMD's FSR 4 core in `local` (or it lies beside its DLL).
+fn noexcuse(home: &Path, local: Option<&Path>) -> Result<Vec<Theirs>, String> {
+    let folder = home.join(NOEXCUSE_FG.0);
+    if !folder.join(NOEXCUSE_FG.1).is_file() {
+        return Err(format!("{} is not there", folder.join(NOEXCUSE_FG.1).display()));
     }
+    let core = "fsr402_core.dll";
+    if !folder.join(core).is_file() && !local.is_some_and(|l| l.join("RDNA3-MLFG").join(core).is_file()) {
+        return Err("its setup was not run yet (setup_shaders.bat of NoExcuse-FG)".into());
+    }
+    let more = ["rdna3_mlfg.ini", core].into_iter().filter(|file| folder.join(file).is_file()).map(|file| (NOEXCUSE_FG.0, file));
+    Ok(std::iter::once(NOEXCUSE_FG).chain(more).collect())
+}
+
+/// AMD's folder with the player's upscaler (`home`\fsr4-int8) in the place of AMD's: a copy, `home`\amd-fidelityfx-int8, as in Darner.
+fn with_own(home: &Path, amd: &Path, theirs: &[Theirs]) -> Result<PathBuf, String> {
+    if let Some(gone) = theirs.iter().map(|(folder, file)| home.join(folder).join(file)).find(|path| !path.is_file()) {
+        return Err(format!("{} is not there", gone.display()));
+    }
+    let brought = |name: &str| theirs.iter().any(|(_, file)| name.eq_ignore_ascii_case(file));
     let made = home.join("amd-fidelityfx-int8");
     let copy = |from: &Path, to: &Path| -> std::io::Result<()> {
         // (What is the same already may be in use by another program.)
@@ -47,7 +86,7 @@ fn with_own(home: &Path, amd: &Path) -> Result<PathBuf, String> {
         for entry in std::fs::read_dir(amd)? {
             let entry = entry?;
             let name = entry.file_name();
-            if entry.file_type()?.is_file() && !name.to_string_lossy().eq_ignore_ascii_case(UPSCALER) {
+            if entry.file_type()?.is_file() && !brought(&name.to_string_lossy()) {
                 copy(&entry.path(), &made.join(name))?;
             }
         }
@@ -55,11 +94,11 @@ fn with_own(home: &Path, amd: &Path) -> Result<PathBuf, String> {
         for entry in std::fs::read_dir(&made)? {
             let name = entry?.file_name();
             let text = name.to_string_lossy().to_ascii_lowercase();
-            if text.starts_with("amd_fidelityfx_") && text.ends_with(".dll") && text != UPSCALER && !amd.join(&name).is_file() {
+            if text.starts_with("amd_fidelityfx_") && text.ends_with(".dll") && !brought(&text) && !amd.join(&name).is_file() {
                 std::fs::remove_file(made.join(&name))?;
             }
         }
-        copy(&theirs, &made.join(UPSCALER))
+        theirs.iter().try_for_each(|(folder, file)| copy(&home.join(folder).join(file), &made.join(file)))
     };
     fill().map_err(|e| format!("{} is not made: {e}", made.display()))?;
     Ok(made)
@@ -70,6 +109,7 @@ const PROVIDER: u64 = 6;
 const BACKEND: u64 = 2;
 const CREATE: u64 = 0x1_0000;
 const VERSION: u64 = 0x1_000B;
+const OVERRIDE: u64 = 5;
 
 /// Every description begins with its kind and the next one of its chain.
 #[repr(C)]
@@ -93,6 +133,12 @@ struct Backend {
 struct Version {
     header: Header,
     version: u32,
+}
+
+#[repr(C)]
+struct Chosen {
+    header: Header,
+    id: u64,
 }
 
 #[repr(C)]
@@ -226,10 +272,18 @@ fn prepare(device: &ID3D12Device, folder: &Path) -> Result<String, String> {
         return Err(format!("{} has no upscaler for this card (is {UPSCALER} beside it?)", path.display()));
     }
     let generators = self::versions(&fsr, device, generated::CREATE);
+    let main = MAIN.load(Relaxed);
+    if main > 0 {
+        match pick(&versions, main) {
+            Some(id) => _ = CHOSEN.set(id),
+            None => tracing::warn!("FSR: there is no version {main} for this card: the newest is taken"),
+        }
+    }
+    let named = |all: &[(u64, String)]| all.iter().map(|(_, name)| name.as_str()).collect::<Vec<_>>().join(", ");
     let _ = FSR.set(fsr);
     let none = || format!("AMD's library has none for this card (is {} beside {LIBRARY}?)", generated::PART);
     generate::offered(Generator::Fsr, if generators.is_empty() { Err(none()) } else { Ok(generated::MOST) });
-    Ok(format!("{}; versions: {}; of frame generation: {}", path.display(), versions.join(", "), if generators.is_empty() { "none".into() } else { generators.join(", ") }))
+    Ok(format!("{}; versions: {}; of frame generation: {}", path.display(), named(&versions), if generators.is_empty() { "none".into() } else { named(&generators) }))
 }
 
 fn text(name: *const i8) -> String {
@@ -241,7 +295,7 @@ fn text(name: *const i8) -> String {
 }
 
 /// What it has for this card of the kind that `of` makes, the newest first.
-fn versions(fsr: &Library, device: &ID3D12Device, of: u64) -> Vec<String> {
+fn versions(fsr: &Library, device: &ID3D12Device, of: u64) -> Vec<(u64, String)> {
     let mut count = 0u64;
     let mut ask = Versions { header: alone(VERSIONS), of, device: device.as_raw(), count: &mut count, ids: std::ptr::null_mut(), names: std::ptr::null_mut() };
     // SAFETY: a question without a context, and a place for the number.
@@ -254,7 +308,7 @@ fn versions(fsr: &Library, device: &ID3D12Device, of: u64) -> Vec<String> {
     if unsafe { (fsr.query)(std::ptr::null_mut(), &mut ask.header) } != 0 {
         return Vec::new();
     }
-    names.into_iter().map(text).collect()
+    ids.into_iter().zip(names.into_iter().map(text)).collect()
 }
 
 /// Gets FSR ready if there is a folder with it ([`files`]).
@@ -272,13 +326,27 @@ pub(super) fn install(device: &ID3D12Device) {
             return;
         }
     };
+    let mut theirs = Vec::new();
     if OWN.load(Relaxed) {
-        match home.ok_or("there is no folder for it".to_owned()).and_then(|home| with_own(&home, &folder)) {
+        match &home {
+            Some(home) if home.join(OWN_UPSCALER.0).join(OWN_UPSCALER.1).is_file() => theirs.push(OWN_UPSCALER),
+            _ => tracing::warn!("FSR: AMD's own upscaler, not the FSR 4 INT8 model: its file is not there"),
+        }
+    }
+    if NOEXCUSE.load(Relaxed) {
+        let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+        match home.as_deref().ok_or("there is no folder for it".to_owned()).and_then(|home| noexcuse(home, local.as_deref())) {
+            Ok(more) => theirs.extend(more),
+            Err(why) => tracing::warn!("FSR: AMD's frame generation, not NoExcuse-FG: {why}"),
+        }
+    }
+    if let (false, Some(home)) = (theirs.is_empty(), &home) {
+        match with_own(home, &folder, &theirs) {
             Ok(made) => {
-                tracing::info!("FSR: with the player's own upscaler (FSR 4 INT8 model), in {}", made.display());
+                tracing::info!("FSR: with the player's files {:?}, in {}", theirs.iter().map(|t| t.1).collect::<Vec<_>>(), made.display());
                 folder = made;
             }
-            Err(why) => tracing::warn!("FSR: AMD's own upscaler, not the FSR 4 INT8 model: {why}"),
+            Err(why) => tracing::warn!("FSR: AMD's own files, not the player's: {why}"),
         }
     }
     match prepare(device, &folder) {
@@ -347,8 +415,14 @@ impl Context {
         }
         let mut version = version.map(|version| Version { header: alone(VERSION), version });
         let mut backend = Backend { header: alone(BACKEND), device: device.as_raw() };
-        if let Some(version) = &mut version {
-            backend.header.next = &mut version.header;
+        let mut chosen = CHOSEN.get().map(|&id| Chosen { header: alone(OVERRIDE), id });
+        let after = chosen.as_mut().map_or(std::ptr::null_mut(), |c| &mut c.header as *mut Header);
+        match &mut version {
+            Some(version) => {
+                version.header.next = after;
+                backend.header.next = &mut version.header;
+            }
+            None => backend.header.next = after,
         }
         let mut create = Create { header: Header { kind: CREATE, next: &mut backend.header }, message: Some(message), ..engine };
         let mut made = std::ptr::null_mut();
