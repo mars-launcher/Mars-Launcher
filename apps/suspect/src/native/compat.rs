@@ -259,8 +259,15 @@ mod tests {
     #[test]
     fn vulkan_that_cannot_be_played_in_falls_back_to_direct3d() {
         let place = Place::new();
-        // No files at all: not even asked about.
-        let mut chosen = Chosen { mode: Mode::Vulkan, vendor: None, device: None };
+        let vulkan = || Chosen { mode: Mode::Vulkan, ..Chosen::default() };
+        // All there and Vulkan answers: it stays.
+        let mut chosen = vulkan();
+        assert_eq!((or_native(&mut chosen, &place.home(), || Ok(())), chosen.mode), (None, Mode::Vulkan));
+        // Vulkan does not answer.
+        assert_eq!((or_native(&mut chosen, &place.home(), || Err("too old".into())), chosen.mode), (Some("too old".into()), Mode::Native));
+        // No files: not even asked about.
+        std::fs::remove_dir_all(store(&place.home(), Mode::Vulkan)).unwrap();
+        let mut chosen = vulkan();
         let why = or_native(&mut chosen, &place.home(), || panic!("asked"));
         assert_eq!((chosen.mode, why.is_some()), (Mode::Native, true));
         // The default is left alone.
