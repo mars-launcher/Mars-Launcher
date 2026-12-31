@@ -185,10 +185,11 @@ const CODE_32: [&[u8]; 6] = [
     include_bytes!("../../shaders/ares_keep_32.dxil"),
 ];
 
-/// `SUSPECT_NATIVE_ARES_WAVE32=1`: a trial, to be measured. A driver chooses the size of the waves by itself; this takes the choice from it.
+/// On unless `SUSPECT_NATIVE_ARES_WAVE32=0`: a driver chooses the size of the waves by itself; this takes the choice from it. Measured on an RX 6900 XT:
+/// never slower, a little faster in one reading at Quality (0.314 ms against 0.337), and the same memory.
 fn narrow() -> bool {
     static ASKED: OnceLock<bool> = OnceLock::new();
-    *ASKED.get_or_init(|| std::env::var("SUSPECT_NATIVE_ARES_WAVE32").is_ok_and(|v| matches!(v.trim(), "1" | "on")))
+    *ASKED.get_or_init(|| !std::env::var("SUSPECT_NATIVE_ARES_WAVE32").is_ok_and(|v| matches!(v.trim(), "0" | "off")))
 }
 
 const WORDS: usize = 40;
@@ -314,11 +315,11 @@ impl Passes {
     fn new(device: &ID3D12Device) -> Result<Passes, String> {
         if narrow() {
             if !super::card::waves_of_32(device) {
-                tracing::warn!("Ares: SUSPECT_NATIVE_ARES_WAVE32 is set, but this card has no waves of 32: the usual programs run");
+                tracing::warn!("Ares: this card has no waves of 32: the usual programs run");
             } else {
                 match Passes::of(device, &CODE_32, true) {
                     Ok(passes) => {
-                        tracing::info!("Ares: its programs run in waves of 32 (SUSPECT_NATIVE_ARES_WAVE32)");
+                        tracing::info!("Ares: its programs run in waves of 32");
                         return Ok(passes);
                     }
                     Err(why) => tracing::warn!("Ares: no programs in waves of 32, the usual ones run: {why}"),
