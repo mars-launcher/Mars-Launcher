@@ -960,10 +960,9 @@ pub(in crate::panels) fn signature_width(high: f32) -> f32 {
     high * SIGNATURE_BOX.0 / SIGNATURE_BOX.1
 }
 
-/// How round the corners of a control are: a plate's, whose sides stay straight; what is thinner than a control has round ends.
+/// How round the corners of a control are: its ends are round, as the launcher's buttons are.
 pub(in crate::panels) fn plate((_, y0, _, y1): Rect) -> f32 {
-    let high = y1 - y0;
-    if high < 14.0 { high / 2.0 } else { high * 0.24 }
+    (y1 - y0) / 2.0
 }
 
 /// Something without a pattern between 0 and 1 that changes softly from place to place, larger and smaller at once.

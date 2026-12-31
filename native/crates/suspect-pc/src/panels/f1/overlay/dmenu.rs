@@ -1136,13 +1136,14 @@ fn draw_rail(c: &mut Canvas, v: &MenuView, k: f32, hits: &mut Hits) {
         let (y0, y1) = (top + i as f32 * row, top + (i + 1) as f32 * row);
         let (shown, over) = (i == v.tab, v.hover_tab == Some(i));
         let fill = (p(12.0), p(y0 + 1.0), p(RAIL - 12.0), p(y1 - 1.0));
+        // The page that is shown: a pill of ember, as the launcher marks it.
         if shown {
-            c.chosen_row(fill, k);
+            c.first_button(fill);
         } else if over {
-            c.round_down(fill, p(6.0), look::PILL, look::PILL, 1.0, HOVER);
+            c.round_down(fill, plate(fill), look::PILL, look::PILL, 1.0, HOVER);
         }
         let name = cut(c, name, face, px(right - left));
-        c.text_mid(px(left), px((y0 + y1) / 2.0), &name, face, if shown || over { look::TEXT_MAIN } else { look::TEXT_SECOND }, false);
+        c.text_mid(px(left), px((y0 + y1) / 2.0), &name, face, if shown { look::ON_PRIMARY } else if over { look::TEXT_MAIN } else { look::TEXT_SECOND }, false);
         hits.tabs.push((i, rect(0.0, y0, RAIL, y1)));
     }
 
