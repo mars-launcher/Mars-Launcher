@@ -148,9 +148,8 @@ body>#save{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);backgr
 @media(max-width:560px){header{padding-inline:4px 10px}.find{max-width:44px}.find input{width:0}.fam,.sets{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01s!important;animation:none!important}}
 sup,.star{color:var(--fire);font-weight:700}.seg button sup{margin-left:3px}.seg button[aria-checked=true] sup{color:var(--on)}
-.seg button.starred,.star{position:relative}.star{cursor:help}
-.tip{display:none;position:absolute;right:0;top:calc(100% + 8px);z-index:15;width:340px;max-width:70vw;padding:12px 14px;text-align:left;white-space:normal;font-weight:400;font-size:.92rem;line-height:1.4;color:var(--ink);background:rgba(20,17,20,.98);border:1px solid var(--fire);border-radius:var(--r);box-shadow:0 18px 50px rgba(0,0,0,.6)}
-.starred:hover .tip,.starred:focus-visible .tip,.star:hover .tip,.star:focus .tip{display:block}
+.star{cursor:help}
+.tip{position:fixed;inset:auto;margin:0;pointer-events:none;width:340px;max-width:70vw;padding:12px 14px;text-align:left;white-space:normal;font-weight:400;font-size:.92rem;line-height:1.4;color:var(--ink);background:rgba(20,17,20,.98);border:1px solid var(--fire);border-radius:var(--r);box-shadow:0 18px 50px rgba(0,0,0,.6)}
 .row .ask{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 12px;margin:2px 0 6px;padding:10px 14px;border:1px solid var(--edge);border-radius:var(--r)}
 .ask p{margin:0 auto 0 0;font-weight:600}.ask .btn.yes{border-color:var(--fire)}
 </style>

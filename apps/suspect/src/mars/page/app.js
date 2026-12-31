@@ -25,14 +25,23 @@ const ADDON={
  optiscaler:{name:'OptiScaler',native:()=>false,can:()=>card.fam!=='Polaris 20',
   lead:'XeSS needs OptiScaler, an unofficial add-on.',no:"OptiScaler isn't offered for this card.",
   points:['OptiScaler is a free open-source add-on. It is not from Mars or Intel.','Yes downloads its official release (70 MB) from github.com/optiscaler/OptiScaler and puts it beside the game.','Single-player only.','Not tested in Mars: it may do nothing or crash the game. Choose FSR to stop using it.']}};
+ADDON.nukems={name:'OptiScaler',get:'optiscaler',native:()=>ownFrames(),can:()=>card.fam!=='Polaris 20',
+ lead:"Native DLSS frame generation isn't supported on your card.",no:'DLSS frame generation needs an NVIDIA RTX 40 or 50.',
+ points:['OptiScaler turns a DLSS request into FSR 3 frames. It is a free open-source add-on, not from NVIDIA or Mars.',ADDON.optiscaler.points[1],'Single-player only.','Not tested in Mars: Mars may not offer DLSS to your card even with it, and then this does nothing.']};
 HOST.addons??={};
+const getOf=n=>ADDON[n].get||n;
+/* The warning behind an orange star: drawn above everything, so no list cuts it off. */
+function hint(host,tip,held){tip.popover='manual';
+ const hide=()=>tip.matches(':popover-open')&&tip.hidePopover(),show=()=>{if(held?.()||!tip.isConnected||tip.matches(':popover-open'))return;tip.showPopover();const r=host.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+  tip.style.left=Math.max(8,Math.min(r.right-w,innerWidth-w-8))+'px';tip.style.top=Math.max(8,r.bottom+h+8>innerHeight?r.top-h-8:r.bottom+8)+'px'};
+ host.addEventListener('pointerenter',show);host.addEventListener('pointerleave',hide);host.addEventListener('focus',()=>host.matches(':focus-visible')&&show());host.addEventListener('blur',hide)}
 let ask=null,fetching='';
-const addonOf=(r,o)=>r.addon?.[o]&&ADDON[r.addon[o]],locked=(r,o)=>{const a=addonOf(r,o);return!!a&&!a.native()&&!HOST.addons[r.addon[o]]},tip=a=>`<b>${a.lead}</b><ul class="more">${a.points.map(t=>`<li>${t}</li>`).join('')}</ul>`;
-function answer(r,o,yes){if(!yes){ask=null;after();return}fetching=r.addon[o];list(true);tell('addon',fetching)}
+const addonOf=(r,o)=>r.addon?.[o]&&ADDON[r.addon[o]],locked=(r,o)=>{const a=addonOf(r,o);return!!a&&!a.native()&&!HOST.addons[getOf(r.addon[o])]},tip=a=>`<b>${a.lead}</b><ul class="more">${a.points.map(t=>`<li>${t}</li>`).join('')}</ul>`;
+function answer(r,o,yes){if(!yes){ask=null;after();return}fetching=getOf(r.addon[o]);list(true);tell('addon',fetching)}
 function asking(r){const a=addonOf(r,ask.o),d=el('div','ask'),p=el('p','',`${a.lead}${a.can()?'':' '+a.no}`);p.setAttribute('role','status');d.append(p);
  if(fetching){d.append(el('span','none',`Getting ${a.name}…`));return d}
  const b=(t,c,f)=>{const x=el('button',c,t);x.onclick=f;d.append(x)};
- if(a.can()){d.append(el('span','q',`Download ${a.name}? <span class="star" tabindex="0" aria-label="About this add-on">*<span class="tip" role="tooltip">${tip(a)}</span></span>`));b('Yes','btn yes',()=>answer(r,ask.o,true));b('No','btn',()=>answer(r,ask.o,false))}
+ if(a.can()){const q=el('span','q',`Download ${a.name}? <span class="star" tabindex="0" aria-label="About this add-on">*<span class="tip" role="tooltip">${tip(a)}</span></span>`);hint(q.querySelector('.star'),q.querySelector('.tip'));d.append(q);b('Yes','btn yes',()=>answer(r,ask.o,true));b('No','btn',()=>answer(r,ask.o,false))}
  else b('OK','btn',()=>answer(r,ask.o,false));return d}
 /* How the game is drawn is one value, so two modes are never on at once; each switch shows and sets it. */
 const MODES=Object.values(S).filter(r=>r.mode),modes=()=>MODES.forEach(r=>V[r.k]=V.graphics_mode===r.mode?'On':'Off');modes();
@@ -40,7 +49,8 @@ let saved={...V},tab='Picture',at='picture_preset',page='',query='',savedCard={.
 const nv=()=>card.maker==='NVIDIA',shows=r=>{const need=r.x==='nv'||r.tag==='nv'?'NVIDIA':r.x==='amd'?'AMD':'';return!need||need===card.maker},away=r=>r.hide||r.on&&V[r.on]!=='On'||r.when&&V[r.when[0]]!==r.when[1];
 /* What each architecture can do: only Blackwell makes more than one extra frame, and only Ada and Blackwell use NVIDIA's own way of making them. */
 const ownFrames=()=>nv()&&/Blackwell|Ada/.test(card.fam),most=()=>card.fam==='Blackwell'?'6x':'2x';
-const choices=r=>r.k==='upscaler'?(nv()?r.c:r.c.filter(c=>c!=='DLSS')):r.k==='frame_generation'&&most()==='2x'?['Off','2x']:r.k==='frame_generator'&&!ownFrames()?r.c.filter(c=>c!=='DLSS'):r.c;
+const choices=r=>r.k==='upscaler'?(nv()?r.c:r.c.filter(c=>c!=='DLSS')):r.k==='frame_generation'&&most()==='2x'?['Off','2x']:r.k==='dlss_fg_model'?[ownFrames()?'DLSS':'DLSS to FSR 3']:r.c;
+if(!/Blackwell|Ada/.test(MINE.fam))S.frame_generator.d='FSR';
 const num=x=>parseFloat(String(x).replace(/[^0-9.+-]/g,''))||0;
 /* The presets of the menu over the game (`f1/picture.rs`), without its light estimate, which the lighting page has */
 const PRE={'Ultra performance':{console:'Series S',upscaler_mode:'Performance',ray_tracing:'Off',texture_detail:'2 levels down',light_estimate:'Off',reflection_estimate:'Off'},
@@ -49,7 +59,7 @@ const PRE={'Ultra performance':{console:'Series S',upscaler_mode:'Performance',r
  'Max (highest quality)':{console:'Series X',upscaler_mode:'Native',ray_tracing:'Ray tracing',texture_detail:'Full',resolution:'3840 × 2160'}};
 const inPreset=new Set(Object.values(PRE).flatMap(Object.keys));
 function put(k,v){if(fetching&&locked(S[k],v))return;
- if(locked(S[k],v)){ask={k,o:v};if(page!=='settings'){go('settings');setTab(S[k].tab)}pickRow(k);list(true);return}
+ if(locked(S[k],v)){ask={k,o:v};if(page!=='settings'){go('settings');setTab(S[k].tab)}pickRow(k);list(true);$('#list .ask')?.scrollIntoView({block:'nearest'});return}
  if(ask?.k===k)ask=null;if(V[k]===v){list(true);return}const m=S[k].mode;if(m){V.graphics_mode=v==='On'?m:'native';modes();if(v==='On')tell('check',m)}V[k]=v;if(k==='picture_preset'&&PRE[v])Object.assign(V,PRE[v]);else if(inPreset.has(k))V.picture_preset='Custom';after()}
 function after(){list(true);info();dock();bar();if(page==='card')sets()}
 
@@ -93,7 +103,7 @@ function control(r){const c=choices(r),v=V[r.k],box=el('div','ctl');
  if(r.hex){box.append(hex(r));return box}
  if(why(r)){box.append(el('span','none',isNew(r)?'Not built yet':v));return box}
  if(c.length===2&&/^(Off|Hidden)$/.test(c[0])&&/^(On|Shown|2x)$/.test(c[1])){const b=el('button','sw');b.setAttribute('role','switch');b.setAttribute('aria-label',r.l);b.setAttribute('aria-checked',v===c[1]);b.onclick=()=>put(r.k,V[r.k]===c[1]?c[0]:c[1]);box.append(b)}
- else if(r.addon||c.length<5&&c.join('').length<27){const s=el('div','seg');s.setAttribute('role','radiogroup');s.setAttribute('aria-label',r.l);c.forEach(o=>{const a=addonOf(r,o),b=el('button','',o);b.setAttribute('role','radio');b.setAttribute('aria-checked',o===(ask?.k===r.k?ask.o:v));b.onclick=()=>put(r.k,o);if(a&&!a.native()){b.insertAdjacentHTML('beforeend',`<sup>*</sup><span class="tip" role="tooltip">${tip(a)}</span>`);b.classList.add('starred')}s.append(b)});box.append(s)}
+ else if(r.addon||c.length<5&&c.join('').length<27){const s=el('div','seg');s.setAttribute('role','radiogroup');s.setAttribute('aria-label',r.l);c.forEach(o=>{const a=addonOf(r,o),b=el('button','',o);b.setAttribute('role','radio');b.setAttribute('aria-checked',c.length===1||o===(ask?.k===r.k?ask.o:v));b.onclick=()=>put(r.k,o);if(a&&!a.native()){b.insertAdjacentHTML('beforeend',`<sup>*</sup><span class="tip" role="tooltip">${tip(a)}</span>`);b.classList.add('starred');hint(b,b.querySelector('.tip'),()=>ask?.k===r.k)}s.append(b)});box.append(s)}
  else if(c.length>4&&c.every((o,i)=>/^[-+]?[\d.]/.test(o)||i===0||/^(Unlimited|None)$/.test(o))&&!/×|:/.test(c.join(''))){const w=el('div','sl'),o=el('output','',v),i=el('input');i.type='range';i.min=0;i.max=c.length-1;i.value=c.indexOf(v);i.setAttribute('aria-label',r.l);i.setAttribute('aria-valuetext',v);
   const f=()=>i.style.setProperty('--f',i.value/i.max*100+'%');f();i.oninput=()=>{o.textContent=c[i.value];i.setAttribute('aria-valuetext',c[i.value]);f();V[r.k]=c[i.value];if(at!==r.k)pickRow(r.k);info();bar();i.closest('.row').classList.toggle('mod',V[r.k]!==saved[r.k])};w.append(o,i);box.append(w)}
  else{const b=el('button','pick',`<span>${v}</span>${chev}`);b.setAttribute('aria-haspopup','listbox');b.setAttribute('aria-expanded','false');b.setAttribute('aria-label',`${r.l}: ${v}`);b.onclick=()=>openMenu(b,c,v,o=>put(r.k,o));box.append(b)}
@@ -102,7 +112,7 @@ const isNew=r=>r.x==='new';
 function rowEl(r){const d=el('div','row'+(r.k===at?' at':'')+(V[r.k]!==saved[r.k]?' mod':'')+(why(r)?' dim':''));d.dataset.k=r.k;d.append(el('div','nm',r.l),control(r));if(ask?.k===r.k)d.append(asking(r));
  d.onpointerenter=e=>e.pointerType==='mouse'&&!menuEl&&!e.buttons&&pickRow(r.k);d.onfocusin=()=>pickRow(r.k);d.onpointerdown=()=>pickRow(r.k);return d}
 function pickRow(k){if(at===k)return;at=k;document.querySelectorAll('.row').forEach(x=>x.classList.toggle('at',x.dataset.k===k));info()}
-function list(keep){const L=$('#list'),top=keep?L.scrollTop:0,foc=document.activeElement?.closest?.('.row')?.dataset.k,fi=foc&&[...document.activeElement.closest('.ctl').querySelectorAll('button,input')].indexOf(document.activeElement);L.innerHTML='';
+function list(keep){const L=$('#list'),top=keep?L.scrollTop:0,foc=document.activeElement?.closest?.('.row')?.dataset.k,fi=foc&&[...document.activeElement.closest('.ctl')?.querySelectorAll('button,input')??[]].indexOf(document.activeElement);L.innerHTML='';
  const put_=(t,rs,warn)=>{const g=el('div','glass');rs.forEach(r=>g.append(rowEl(r)));L.append(el('h3','',t));if(warn){const w=el('div','warn',icon('alert')+`<p>${warn}</p>`);w.setAttribute('role','note');L.append(w)}L.append(g)};
  if(query){const q=query.toLowerCase(),hit={};let n=0;Object.values(S).filter(r=>shows(r)&&!away(r)&&(r.l+' '+r.t+' '+r.tab).toLowerCase().includes(q)).sort((a,b)=>b.l.toLowerCase().includes(q)-a.l.toLowerCase().includes(q)).forEach(r=>{(hit[r.tab]??=[]).push(r);n++});
   if(!n)L.append(el('p','note','No setting matches that. Try a word like shadows, memory or trigger.'));for(const t in hit)put_(t,hit[t])}
