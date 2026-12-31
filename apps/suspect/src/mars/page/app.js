@@ -29,6 +29,12 @@ ADDON.nukems={name:'OptiScaler',get:'optiscaler',native:()=>ownFrames(),can:()=>
  lead:"Native DLSS frame generation isn't supported on your card.",no:'DLSS frame generation needs an NVIDIA RTX 40 or 50.',
  points:['OptiScaler turns a DLSS request into FSR 3 frames. It is a free open-source add-on, not from NVIDIA or Mars.',ADDON.optiscaler.points[2],'Single-player only.','Not tested in Mars: Mars may not offer DLSS to your card even with it, and then this does nothing.']};
 HOST.addons??={};
+const SAME="Same frames as picking FSR. The game asks for NVIDIA's DLSS frames, OptiScaler catches the request, and AMD's FSR 3 draws them anyway. You gain nothing: pick FSR instead.";
+ADDON.nukems.plain=SAME;ADDON.nukems.points[0]=SAME;
+ADDON.optifg={name:'OptiScaler',get:'optiscaler',native:()=>false,can:()=>card.fam!=='Polaris 20',
+ lead:'OptiFG is part of OptiScaler, an unofficial add-on.',no:"OptiScaler isn't offered for this card.",
+ plain:'OptiFG is made for games with no frame generation of their own. Mars already has it, so FSR is the better pick.',
+ points:['OptiFG guesses extra frames from the upscaler\'s data. Mars already has frame generation, so FSR is the better pick.','It needs the upscaler on. The map, text and on-screen display may flicker or smear.',ADDON.optiscaler.points[2],'Single-player only.','Not tested in Mars: it may do nothing or crash the game. Choose FSR to stop using it.']};
 const getOf=n=>ADDON[n].get||n;
 /* The warning behind an orange star: drawn above everything, so no list cuts it off. */
 function hint(host,tip,held){tip.popover='manual';
@@ -38,7 +44,7 @@ function hint(host,tip,held){tip.popover='manual';
 let ask=null,fetching='';
 const addonOf=(r,o)=>r.addon?.[o]&&ADDON[r.addon[o]],locked=(r,o)=>{const a=addonOf(r,o);return!!a&&!a.native()&&!HOST.addons[getOf(r.addon[o])]},tip=a=>`<b>${a.lead}</b><ul class="more">${a.points.map(t=>`<li>${t}</li>`).join('')}</ul>`;
 function answer(r,o,yes){if(!yes){ask=null;after();return}fetching=getOf(r.addon[o]);list(true);tell('addon',fetching)}
-function asking(r){const a=addonOf(r,ask.o),d=el('div','ask'),p=el('p','',`${a.lead}${a.can()?'':' '+a.no}`);p.setAttribute('role','status');d.append(p);
+function asking(r){const a=addonOf(r,ask.o),d=el('div','ask'),p=el('p','',`${a.lead}${a.can()?'':' '+a.no}`);p.setAttribute('role','status');d.append(p);if(a.plain&&a.can())d.append(el('p','plain',a.plain));
  if(fetching){d.append(el('span','none',`Getting ${a.name}…`));return d}
  const b=(t,c,f)=>{const x=el('button',c,t);x.onclick=f;d.append(x)};
  if(a.can()){const q=el('span','q',`Download ${a.name}? <span class="star" tabindex="0" aria-label="About this add-on">*<span class="tip" role="tooltip">${tip(a)}</span></span>`);hint(q.querySelector('.star'),q.querySelector('.tip'));d.append(q);b('Yes','btn yes',()=>answer(r,ask.o,true));b('No','btn',()=>answer(r,ask.o,false))}
@@ -46,12 +52,12 @@ function asking(r){const a=addonOf(r,ask.o),d=el('div','ask'),p=el('p','',`${a.l
 /* How the game is drawn is one value, so two modes are never on at once; each switch shows and sets it. */
 const MODES=Object.values(S).filter(r=>r.mode),modes=()=>MODES.forEach(r=>V[r.k]=V.graphics_mode===r.mode?'On':'Off');modes();
 let saved={...V},tab='Picture',at='picture_preset',page='',query='',savedCard={...card};
-const nv=()=>card.maker==='NVIDIA',shows=r=>{const need=r.x==='nv'||r.tag==='nv'?'NVIDIA':r.x==='amd'?'AMD':'';return!need||need===card.maker},away=r=>r.hide||r.on&&V[r.on]!=='On'||r.when&&V[r.when[0]]!==r.when[1];
+const nv=()=>card.maker==='NVIDIA',shows=r=>{const need=r.x==='nv'||r.tag==='nv'?'NVIDIA':r.x==='amd'?'AMD':'';return!need||need===card.maker},away=r=>r.hide||r.on&&V[r.on]!=='On'||r.when&&(r.when[0]==='upscaler'&&V.upscaler==='Auto'?(nv()?'DLSS':'FSR'):V[r.when[0]])!==r.when[1];
 /* What each architecture can do: only Blackwell makes more than one extra frame, and only Ada and Blackwell use NVIDIA's own way of making them. */
 const ownFrames=()=>nv()&&/Blackwell|Ada/.test(card.fam),most=()=>{const by=V.frame_generator;
  if(by==='DLSS')return card.fam==='Blackwell'?'6x':'2x';
  if(by==='FSR')return V.fsr_fg_model==='FSR 4'&&card.maker==='AMD'&&/RDNA [23]/.test(card.fam)?'6x':'2x';
- return card.maker==='Intel'?'4x':'2x'};
+ return card.maker==='Intel'&&(by==='XeSS'||V.optifg_model==='XeSS-FG')?'4x':'2x'};
 /* A multiplier the newly chosen maker can't make goes back to 2x. */
 const fit=()=>{if(parseInt(V.frame_generation)>parseInt(most()))V.frame_generation='2x'};
 const choices=r=>r.k==='upscaler'?(nv()?r.c:r.c.filter(c=>c!=='DLSS')):r.k==='frame_generation'?r.c.slice(0,parseInt(most())):r.k==='dlss_fg_model'?[ownFrames()?'DLSS':'DLSS to FSR 3']:r.c;
@@ -114,7 +120,7 @@ function control(r){const c=choices(r),v=V[r.k],box=el('div','ctl');
  else{const b=el('button','pick',`<span>${v}</span>${chev}`);b.setAttribute('aria-haspopup','listbox');b.setAttribute('aria-expanded','false');b.setAttribute('aria-label',`${r.l}: ${v}`);b.onclick=()=>openMenu(b,c,v,o=>put(r.k,o));box.append(b)}
  return box}
 const isNew=r=>r.x==='new';
-function rowEl(r){const d=el('div','row'+(r.k===at?' at':'')+(V[r.k]!==saved[r.k]?' mod':'')+(why(r)?' dim':''));d.dataset.k=r.k;d.append(el('div','nm',r.l),control(r));if(ask?.k===r.k)d.append(asking(r));
+function rowEl(r){const d=el('div','row'+(r.k===at?' at':'')+(V[r.k]!==saved[r.k]?' mod':'')+(why(r)?' dim':''));d.dataset.k=r.k;d.append(el('div','nm',r.l),control(r));if(ask?.k===r.k)d.append(asking(r));else if(r.k==='dlss_fg_model'&&!ownFrames()){const n=el('div','ask');n.append(el('p','plain',SAME));d.append(n)}
  d.onpointerenter=e=>e.pointerType==='mouse'&&!menuEl&&!e.buttons&&pickRow(r.k);d.onfocusin=()=>pickRow(r.k);d.onpointerdown=()=>pickRow(r.k);return d}
 function pickRow(k){if(at===k)return;at=k;document.querySelectorAll('.row').forEach(x=>x.classList.toggle('at',x.dataset.k===k));info()}
 function list(keep){const L=$('#list'),top=keep?L.scrollTop:0,foc=document.activeElement?.closest?.('.row')?.dataset.k,fi=foc&&[...document.activeElement.closest('.ctl')?.querySelectorAll('button,input')??[]].indexOf(document.activeElement);L.innerHTML='';
