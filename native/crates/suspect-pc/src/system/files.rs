@@ -178,6 +178,11 @@ impl File {
         let free = || self.free.lock().unwrap_or_else(|e| e.into_inner());
         let one = free().pop();
         let one = one.map_or_else(|| Self::opened(&self.path), Ok)?;
+        // (Until the first load is over: the game's shader archive, read once and then from memory.)
+        if crate::engine::fast_startup::active() && self.name.ends_with("shaders.rpf") && crate::engine::fast_startup::shaders::copy(one.0, at, out) {
+            free().push(one);
+            return Ok(out.len());
+        }
         // SAFETY: a structure of numbers and nothing.
         let mut place: OVERLAPPED = unsafe { std::mem::zeroed() };
         place.Anonymous.Anonymous.Offset = at as u32;

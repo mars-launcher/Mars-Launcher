@@ -269,6 +269,11 @@ pub fn interface_at(place: [f32; 4]) {
     menumouse::interface_at(place);
 }
 
+/// The player is given a pad though nobody pressed one: for a start screen that was confirmed by itself.
+pub fn claim_virtual_pad() {
+    engine::claim_virtual_pad();
+}
+
 /// The start screen is answered for the player, until the world is there.
 pub fn answer_start_screen(on: bool) {
     frame::answer_start_screen(on);

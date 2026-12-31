@@ -190,13 +190,22 @@ unsafe extern "system" fn keep_gamepads(count: u32, entries: *const Entry, out: 
     }
 }
 
+/// Set once, when the account screen was confirmed with no button pressed ([`claim_virtual_pad`]).
+static AUTO_CLAIM_PAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The next look for a free pad takes one though nobody pressed it, so that the player has one when the first load ends.
+pub(crate) fn claim_virtual_pad() {
+    AUTO_CLAIM_PAD.store(true, std::sync::atomic::Ordering::Release);
+}
+
 /// The first of the free pads that was pressed or let go, for the engine to give to a player; an empty entry without one.
 unsafe extern "system" fn pressed_free_pad(book: Object, out: *mut Entry, count: u32, entries: *const Entry) -> *mut Entry {
     let read = frame::shown();
     let buttons = read.pad.buttons;
+    let claimed = AUTO_CLAIM_PAD.load(std::sync::atomic::Ordering::Acquire);
     // SAFETY: the engine's book, its list of so many entries, and its room for one.
     unsafe {
-        let pressed = if book.add(0x661).read() != 0 {
+        let pressed = claimed || if book.add(0x661).read() != 0 {
             buttons != 0
         } else {
             // Let go; the triangle, or Y, may be down still.
@@ -204,7 +213,10 @@ unsafe extern "system" fn pressed_free_pad(book: Object, out: *mut Entry, count:
         };
         let found = (0..count as usize).map(|i| entries.add(i)).find(|&entry| pressed && ENTRY_IS_ONE.get()(entry));
         match found {
-            Some(entry) => ENTRY_COPY.get()(out, entry),
+            Some(entry) => {
+                AUTO_CLAIM_PAD.store(false, std::sync::atomic::Ordering::Release);
+                ENTRY_COPY.get()(out, entry);
+            }
             None => ENTRY_NONE.get()(out),
         }
     }

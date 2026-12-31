@@ -12,6 +12,7 @@ pub mod crowds;
 pub mod cutscene_bars;
 pub mod finer;
 pub mod effects;
+pub(crate) mod fast_startup;
 pub mod first_person;
 mod instance_list;
 pub(crate) mod jobs;

@@ -231,6 +231,8 @@ fn set_up() -> Result<Option<usize>, String> {
         suspect_input::install(base, host)?;
         achievements::tell_of_steps();
         scripthook::install(title::BUILD, base);
+        // (After the script update is hooked, which it ticks by.)
+        engine::fast_startup::install(&is, base, image.info())?;
         trainer::install(base);
         impulse::install();
     }
