@@ -3,9 +3,11 @@
 //! page takes memory or time from the game.
 //!
 //! The page asks in lines of text and is answered by scripts (`MARS.…` in `app.js`):
-//! - `set` and a line for each change ([`files::change`]); `play`; `shaders`, `wipe` ([`cache`]); `look`, `copy` and a number, `folder` ([`saves`]);
+//! - `set` and a line for each change ([`files::change`]); `play`; `shaders`, `wipe`, `unused`, `tidy` ([`cache`]); `look`, `copy` and a number, `folder` ([`saves`]);
 //! - `check` and `get` and a mode of drawing ([`compat`]): whether this PC can do it, and its files.
 
+pub(crate) mod noexcuse;
+mod optiscaler_get;
 mod cache;
 mod files;
 mod saves;
@@ -124,7 +126,7 @@ impl Mars {
         let players = profiles::load(&self.files.data).len();
         let player = if players > 1 { format!("{players} players") } else { "Main save".to_owned() };
         format!(
-            "{{v:{{{}}},card:{card},found:null,cache:null,warm:null,save:{},mouse:{},player:{},modes:{},rage:{{rows:[{}],less:{}}},addons:{{noexcuse:{},optiscaler:{}}}}}",
+            "{{v:{{{}}},card:{card},found:null,cache:null,warm:null,save:{},mouse:{},player:{},modes:{},rage:{{rows:[{}],less:{}}},addons:{{noexcuse:{},optiscaler:{}}},home:{}}}",
             kept.join(","),
             saves::has(&self.files.data),
             self.files.truekeys.is_file(),
@@ -133,8 +135,9 @@ impl Mars {
             crate::native::rage::rows().map(quoted).collect::<Vec<_>>().join(","),
             self.guard().less(None),
             // (Whether the player has put each add-on into its folder.)
-            self.home.join("noexcuse-fg").join("amd_fidelityfx_framegeneration_dx12.dll").is_file(),
-            self.home.join("optiscaler").join("OptiScaler.dll").is_file()
+            noexcuse::ready(&self.home).is_some(),
+            self.home.join("optiscaler").join("OptiScaler.dll").is_file(),
+            quoted(&self.home.display().to_string()),
         )
     }
 
@@ -221,6 +224,26 @@ impl Mars {
         Ok(freed)
     }
 
+    /// Has `what` look at the shader files nothing uses any more.
+    fn with_unused<T>(&self, what: impl FnOnce(&cache::Places) -> T) -> T {
+        let windows = std::env::var_os("LOCALAPPDATA").map(|local| PathBuf::from(local).join("D3DSCache"));
+        let now = std::time::SystemTime::now();
+        what(&cache::Places { native: &self.native, pipelines: &self.pipelines, home: &self.home, windows: windows.as_deref(), now })
+    }
+
+    fn unused(&self) -> u64 {
+        self.with_unused(|places| cache::unused(places).iter().map(|(_, bytes)| bytes).sum())
+    }
+
+    /// Deletes those: how much was freed, or why not.
+    fn tidy(&self) -> Result<u64, String> {
+        if self.runs() {
+            return Err(RUNS.into());
+        }
+        crate::native::stop_making(&self.native);
+        self.with_unused(cache::tidy).map_err(|e| format!("Not everything could be deleted: {e}"))
+    }
+
     /// Takes over a save; ours, if there is one, is zipped first. The other's files stay as they are.
     fn copy(&self, id: usize) -> Result<(), String> {
         if self.runs() {
@@ -298,22 +321,24 @@ fn hear(text: &str) {
             let (freed, why) = mars.wipe().map_or_else(|why| (0, quoted(&why)), |freed| (freed, "null".into()));
             format!("MARS.wiped({freed},{},{why})", mars.shaders())
         })),
+        "unused" => beside(Box::new(|| format!("MARS.unused({})", mars.unused()))),
+        "tidy" => beside(Box::new(|| {
+            let (freed, why) = mars.tidy().map_or_else(|why| (0, quoted(&why)), |freed| (freed, "null".into()));
+            format!("MARS.tidied({freed},{},{why})", mars.unused())
+        })),
         "look" => beside(Box::new(|| format!("MARS.found({})", mars.look()))),
-        // Their licences do not let Mars carry them: the person gets them from their makers. The addresses are fixed here, not the page's.
-        "addon" => {
-            use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
-            use windows::core::w;
-            let (name, folder, address) = match lines.next() {
-                Some("noexcuse") => ("noexcuse", "noexcuse-fg", w!("https://github.com/versodv/noexcuse-fg/releases/latest")),
-                Some("optiscaler") => ("optiscaler", "optiscaler", w!("https://github.com/optiscaler/OptiScaler/releases/latest")),
-                _ => return,
-            };
-            let _ = std::fs::create_dir_all(mars.home.join(folder));
-            // SAFETY: fixed strings; no window of ours is handed over.
-            unsafe { ShellExecuteW(None, w!("open"), address, None, None, SW_SHOWNORMAL) };
-            let says = format!("The download page is open. Put the files in the {folder} folder in {}, then start Mars again.", mars.home.display());
-            pen.run(format!("MARS.added({},{})", quoted(name), quoted(&says)));
-        }
+        // Their licences do not let Mars carry them: the person says Yes and gets them from their makers. The addresses are fixed, not the page's.
+        "addon" => match lines.next() {
+            Some("noexcuse") => beside(Box::new(move || match noexcuse::get(&mars.home) {
+                Ok(()) => format!("MARS.added({},null)", quoted("noexcuse")),
+                Err(e) => format!("MARS.added({},{})", quoted("noexcuse"), quoted(&format!("NoExcuse-FG was not set up: {e:#}"))),
+            })),
+            Some("optiscaler") => beside(Box::new(move || match optiscaler_get::get(&mars.home) {
+                Ok(()) => format!("MARS.added({},null)", quoted("optiscaler")),
+                Err(e) => format!("MARS.added({},{})", quoted("optiscaler"), quoted(&format!("OptiScaler was not set up: {e:#}"))),
+            })),
+            _ => {}
+        },
         "copy" => {
             let Some(id) = lines.next().and_then(|id| id.parse::<usize>().ok()) else { return };
             beside(Box::new(move || format!("MARS.copied({id},{})", mars.copy(id).map_or_else(|why| quoted(&why), |()| "null".into()))));
@@ -404,7 +429,7 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
         assert!(host.contains("found:null,cache:null,warm:null,save:false"), "{host}");
         assert_eq!(bytes, 3);
-        for asked in ["tell('look')", "tell('shaders')", "tell('card')"] {
+        for asked in ["tell('look')", "tell('shaders')", "tell('unused')", "tell('card')"] {
             assert!(include_str!("page/app.js").contains(asked), "{asked}");
         }
     }

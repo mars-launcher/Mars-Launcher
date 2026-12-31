@@ -39,6 +39,9 @@ pub struct Card {
     pub rdna2: bool,
     /// Its programs are made with the trimmed forms NVIDIA's get (`emit::set_lean`): a trial for RX 6000 cards (`SUSPECT_NATIVE_LEAN = 1`).
     pub lean: bool,
+    /// Its water reflections' resolve looks whether a ray counts before taking its colour (`emit::set_water_ray_fix`): a trial
+    /// (`SUSPECT_NATIVE_WATER_RAY_FIX = 1`).
+    pub water_fix: bool,
     /// The most lanes of a wave.
     pub lanes: u32,
     /// It traces rays out of ordinary programs (DXR 1.1). Else no program for it does: every ray hits nothing.
@@ -51,6 +54,7 @@ const NO_RAYS: &str = "-without-rays";
 const RDNA2: &str = "-rdna2";
 const LATER: &str = "-later";
 const LEAN: &str = "-lean";
+const WATER_FIX: &str = "-waterfix";
 
 /// Whether AMD's card with this number is of the RX 6000 kind, those inside a processor among them. (0x73f0 lies between them and is a later one.)
 pub fn is_rdna2(device: u32) -> bool {
@@ -68,7 +72,8 @@ impl std::fmt::Display for Card {
         let maker = if self.nvidia { "nvidia" } else if self.amd { "amd" } else { "other" };
         let kind = if !self.amd { "" } else if self.rdna2 { RDNA2 } else { LATER };
         let lean = if self.lean { LEAN } else { "" };
-        write!(f, "{maker}-{}{kind}{lean}{}", self.lanes, if self.rays { "" } else { NO_RAYS })
+        let water = if self.water_fix { WATER_FIX } else { "" };
+        write!(f, "{maker}-{}{kind}{lean}{water}{}", self.lanes, if self.rays { "" } else { NO_RAYS })
     }
 }
 
@@ -77,6 +82,7 @@ impl std::str::FromStr for Card {
 
     fn from_str(word: &str) -> Result<Self, ()> {
         let (word, rays) = word.strip_suffix(NO_RAYS).map_or((word, true), |word| (word, false));
+        let (word, water_fix) = word.strip_suffix(WATER_FIX).map_or((word, false), |word| (word, true));
         let (word, lean) = word.strip_suffix(LEAN).map_or((word, false), |word| (word, true));
         let (word, rdna2) = word.strip_suffix(RDNA2).map_or((word, false), |word| (word, true));
         let (word, later) = word.strip_suffix(LATER).map_or((word, false), |word| (word, true));
@@ -85,7 +91,7 @@ impl std::str::FromStr for Card {
             return Err(());
         }
         let lanes = lanes.parse().map_err(|_| ())?;
-        matches!(maker, "nvidia" | "amd" | "other").then_some(Self { nvidia: maker == "nvidia", amd: maker == "amd", rdna2, lean, lanes, rays }).ok_or(())
+        matches!(maker, "nvidia" | "amd" | "other").then_some(Self { nvidia: maker == "nvidia", amd: maker == "amd", rdna2, lean, water_fix, lanes, rays }).ok_or(())
     }
 }
 
@@ -198,6 +204,7 @@ pub fn set_card(card: Card) {
     emit::set_host_max_wave(card.lanes);
     // (Compared with a ready pack's on this kind of card alone.)
     emit::set_lean(card.nvidia || card.lean);
+    emit::set_water_ray_fix(card.water_fix);
     // (Without them such a card refuses a program that has one, whatever else that does.)
     emit::set_host_ray_queries(card.rays);
 }
@@ -286,6 +293,8 @@ fn form(hash: u64, container: &[u8], raw: bool, behind_mesh: bool) -> Vec<Result
         Err(why) => return vec![Err(Missing { hash, stage: None, why })],
     };
     let translated = |quad: bool, rooted: bool| {
+        // (The ray's mark is read from the heap by its place in the table: nothing of this program's tables is bound apart.)
+        let rooted = rooted && !(emit::water_ray_fix() && hash == emit::WATER_RESOLVE);
         let made = || if quad { emit::translate_quad_masked(container) } else { emit::translate(container) };
         let bound = || emit::with_idle_lds_reads(IDLE_READS.contains(&hash), || emit::with_unknown_rows(behind_mesh, || bound(rooted, made)));
         guarded(|| if raw && emit::has_raw_rays(hash) { emit::with_raw_rays(bound) } else { bound() }.map_err(|e| e.to_string()))
@@ -828,12 +837,12 @@ fn make_of<C: AsRef<[u8]> + Sync>(
 mod tests {
     use super::*;
 
-    const CARD: Card = Card { nvidia: true, amd: false, rdna2: false, lean: false, lanes: 32, rays: true };
+    const CARD: Card = Card { nvidia: true, amd: false, rdna2: false, lean: false, water_fix: false, lanes: 32, rays: true };
     const AMDS: Card = Card { nvidia: false, amd: true, lanes: 64, ..CARD };
 
     #[test]
     fn a_kind_of_card_is_one_word() {
-        let all = [CARD, AMDS, Card { rdna2: true, ..AMDS }, Card { rdna2: true, lean: true, ..AMDS }, Card { nvidia: false, lanes: 16, ..CARD }];
+        let all = [CARD, AMDS, Card { rdna2: true, ..AMDS }, Card { rdna2: true, lean: true, ..AMDS }, Card { rdna2: true, water_fix: true, ..AMDS }, Card { nvidia: false, lanes: 16, ..CARD }];
         for card in all.into_iter().chain(all.map(|card| Card { rays: false, ..card })) {
             assert_eq!(card.to_string().parse(), Ok(card));
         }
@@ -845,6 +854,7 @@ mod tests {
         }
         assert_eq!(Card { rdna2: true, rays: false, ..AMDS }.to_string(), "amd-64-rdna2-without-rays");
         assert_eq!(Card { rdna2: true, lean: true, rays: false, ..AMDS }.to_string(), "amd-64-rdna2-lean-without-rays");
+        assert_eq!(Card { rdna2: true, lean: true, water_fix: true, rays: false, ..AMDS }.to_string(), "amd-64-rdna2-lean-waterfix-without-rays");
     }
 
     #[test]

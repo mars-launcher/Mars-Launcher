@@ -108,14 +108,20 @@ impl Book {
         let of = |e: std::io::Error| format!("{}: {e}", path.display());
         std::fs::create_dir_all(folder).map_err(of)?;
         let mut known = HashSet::new();
+        // (One at a time: these lists have tens of MB each, and the game is starting beside this.)
         for list in lists.iter().filter(|l| **l != path && l.exists()) {
-            known.extend(created::pipelines(list)?.iter().map(|p| name_of(p, false)));
+            created::each_of(list, |p| {
+                known.insert(name_of(&p, false));
+            })?;
         }
         let mut pipelines = OpenOptions::new().write(true).create(true).truncate(false).open(&path).map_err(of)?;
-        let have = std::fs::read(&path).map_err(of)?;
-        // (A list that is none, or the last of it cut short, is written over.)
-        let whole = created::list(&have).map_or(0, |(all, whole)| {
-            known.extend(all.iter().map(|p| name_of(p, false)));
+        let mut own = HashSet::new();
+        let said = created::each(File::open(&path).map_err(of)?, |p| {
+            own.insert(name_of(&p, false));
+        });
+        // (A list that is none, or the last of it cut short, is written over. So what stands in one that is none is not known.)
+        let whole = said.map_err(of)?.map_or(0, |whole| {
+            known.extend(own);
             whole
         });
         pipelines.set_len(whole as u64).and_then(|()| pipelines.seek(SeekFrom::End(0))).map_err(of)?;
@@ -183,6 +189,25 @@ mod tests {
         words.extend(hash.to_le_bytes());
         words.push(0);
         words.into()
+    }
+
+    #[test]
+    fn an_own_list_that_is_none_is_begun_anew_and_nothing_of_it_is_known() {
+        let folder = folder("met-own");
+        std::fs::create_dir_all(&folder).unwrap();
+        let own = folder.join(PIPELINES);
+        let mut list = created::TAG.to_vec();
+        list.extend((compute(1).len() as u32).to_le_bytes());
+        list.extend(&*compute(1));
+        // Behind it one that makes no sense.
+        list.extend(1u32.to_le_bytes());
+        list.push(1);
+        std::fs::write(&own, &list).unwrap();
+        let mut book = Book::open(&folder, std::slice::from_ref(&own)).unwrap();
+        assert!(book.pipeline(&compute(1)), "it is in no list");
+        drop(book);
+        assert_eq!(created::pipelines(&own).unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

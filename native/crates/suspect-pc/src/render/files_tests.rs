@@ -696,3 +696,9 @@ fn a_large_card_keeps_more_of_itself_free() {
     assert_eq!(reserve(11_300 * MIB, Some(8)) / MIB, 1412);
     assert_eq!(reserve(7_300 * MIB, Some(8)), RESERVE);
 }
+
+#[test]
+fn textures_nobody_shows_have_a_limit_of_their_own() {
+    let said = [None, Some(" 512 "), Some("0"), Some("OFF"), Some("x")];
+    assert_eq!(said.map(super::kept_cap), [1 << 30, 512 << 20, 0, u64::MAX, 1 << 30]);
+}

@@ -43,6 +43,9 @@ mod glass_smudge;
 /// The raw forms of the programs that begin and leave out rays, a child module likewise.
 #[path = "lower/raw_rays.rs"]
 pub(super) mod raw_rays;
+/// VODKA's ray check for the water reflections' fallback searches (`SUSPECT_NATIVE_WATER_RAY_FIX`), a child module likewise.
+#[path = "lower/water_ray.rs"]
+mod water_ray;
 #[cfg(test)]
 #[path = "fastfp_tests.rs"]
 mod fastfp_tests;
@@ -14960,7 +14963,9 @@ impl<'a> Lower<'a> {
         if uav && op != 66 {
             return Err("sampling a UAV");
         }
-        let int_load = !sample && !*d16 && self.image_load_read_as_int(inst);
+        let int_load = !sample && !*d16 && (self.image_load_read_as_int(inst) || kind == 2 && !uav && *dmask == 1 && self.water_marks_load(src));
+        // Whether the ray of a tap in the water resolve's fallback searches counts.
+        let mut valid_ray = None;
         let load_props = if int_load {
             (kind | if uav { 0x1000 } else { 0 }, 0x405)
         } else {
@@ -15470,14 +15475,22 @@ impl<'a> Lower<'a> {
                 let ret = self.s.m.named_struct("dx.types.ResRet.i32", vec![i32t; 5]);
                 vec![self.s.op(c, "textureLoad.i32", Attr::ReadOnly, ret, 66, &args)]
             } else {
-                vec![self.s.op(
+                let loaded = self.s.op(
                     c,
                     "textureLoad.f32",
                     Attr::ReadOnly,
                     self.s.t.res_ret,
                     66,
                     &args,
-                )]
+                );
+                if kind == 2
+                    && !uav
+                    && !*d16
+                    && let Ok(args) = <[V; 8]>::try_from(args)
+                {
+                    valid_ray = self.water_ray_valid(inst.machine.offset, src, args);
+                }
+                vec![loaded]
             }
         };
         let Operand::Vector { reg, .. } = *data else {
@@ -15506,6 +15519,13 @@ impl<'a> Lower<'a> {
                     }
                     x
                 }
+            };
+            let x = match valid_ray {
+                Some(valid) => {
+                    let black = self.s.m.f32(0);
+                    self.s.m.select(c, valid, x, black)
+                }
+                None => x,
             };
             xs.push(if *d16 {
                 // shortcut: d16 results are taken as floats, rounded to nearest even by

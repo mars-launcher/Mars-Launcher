@@ -71,6 +71,8 @@ pub(super) struct Wanted {
     pub(super) share: f32,
     pub(super) bounce: f32,
     pub(super) contact: f32,
+    /// The light around comes from the side a place is open to, and lone glints are held down (`shaders/ares.hlsl`, `DIRECTED`).
+    pub(super) directed: bool,
 }
 
 /// A camera.
@@ -185,6 +187,24 @@ const CODE_32: [&[u8]; 6] = [
     include_bytes!("../../shaders/ares_keep_32.dxil"),
 ];
 
+/// [`CODE`] and [`CODE_32`] for [`Wanted::directed`]. What a point stands for and what surfaces send out are found as without it.
+const CODE_DIRECTED: [&[u8]; 6] = [
+    CODE[0],
+    include_bytes!("../../shaders/ares_trace_directed.dxil"),
+    include_bytes!("../../shaders/ares_settle_directed.dxil"),
+    include_bytes!("../../shaders/ares_smooth_directed.dxil"),
+    include_bytes!("../../shaders/ares_raise_directed.dxil"),
+    CODE[5],
+];
+const CODE_DIRECTED_32: [&[u8]; 6] = [
+    CODE_32[0],
+    include_bytes!("../../shaders/ares_trace_directed_32.dxil"),
+    include_bytes!("../../shaders/ares_settle_directed_32.dxil"),
+    include_bytes!("../../shaders/ares_smooth_directed_32.dxil"),
+    include_bytes!("../../shaders/ares_raise_directed_32.dxil"),
+    CODE_32[5],
+];
+
 /// On unless `SUSPECT_NATIVE_ARES_WAVE32=0`: a driver chooses the size of the waves by itself; this takes the choice from it. Measured on an RX 6900 XT:
 /// never slower, a little faster in one reading at Quality (0.314 ms against 0.337), and the same memory.
 fn narrow() -> bool {
@@ -195,6 +215,8 @@ fn narrow() -> bool {
 const WORDS: usize = 40;
 /// Words of memory for each point of half the picture (`shaders/ares.hlsl`, `memory`).
 const OF_A_POINT: u64 = 12;
+/// Four more for [`Wanted::directed`]: which way it is open, for each of the four places of its light.
+const OF_A_POINT_DIRECTED: u64 = 16;
 const HISTORY: u32 = 1;
 const SENT: u32 = 2;
 
@@ -211,6 +233,8 @@ struct Passes {
 struct Memory {
     all: Vec<(u64, ID3D12Resource)>,
     held: Held,
+    /// The last picture was lit with [`Wanted::directed`].
+    directed: bool,
     /// The constants of the last picture, for what follows it in the frame.
     last: Option<[u32; WORDS]>,
 }
@@ -278,7 +302,8 @@ impl Clock {
 
 #[derive(Default)]
 pub(super) struct Ares {
-    passes: OnceLock<Option<Passes>>,
+    /// Without and with [`Wanted::directed`]; each is made when it is first asked for.
+    passes: [OnceLock<Option<Passes>>; 2],
     memory: Mutex<Memory>,
     /// Somebody kept what surfaces send out since the memory is what it is.
     sent: AtomicBool,
@@ -306,18 +331,19 @@ impl Ares {
 }
 
 /// The bytes for a picture of `size`.
-pub(super) fn bytes_for(size: [u32; 2]) -> u64 {
+pub(super) fn bytes_for(size: [u32; 2], directed: bool) -> u64 {
     let [x, y] = half(size).map(|s| u64::from(s.div_ceil(8)));
-    x * y * 64 * OF_A_POINT * 4
+    x * y * 64 * if directed { OF_A_POINT_DIRECTED } else { OF_A_POINT } * 4
 }
 
 impl Passes {
-    fn new(device: &ID3D12Device) -> Result<Passes, String> {
+    fn new(device: &ID3D12Device, directed: bool) -> Result<Passes, String> {
+        let (code, code_32) = if directed { (&CODE_DIRECTED, &CODE_DIRECTED_32) } else { (&CODE, &CODE_32) };
         if narrow() {
             if !super::card::waves_of_32(device) {
                 tracing::warn!("Ares: this card has no waves of 32: the usual programs run");
             } else {
-                match Passes::of(device, &CODE_32, true) {
+                match Passes::of(device, code_32, true) {
                     Ok(passes) => {
                         tracing::info!("Ares: its programs run in waves of 32");
                         return Ok(passes);
@@ -326,7 +352,7 @@ impl Passes {
                 }
             }
         }
-        Passes::of(device, &CODE, false)
+        Passes::of(device, code, false)
     }
 
     fn of(device: &ID3D12Device, code: &[&[u8]; 6], narrow: bool) -> Result<Passes, String> {
@@ -380,8 +406,8 @@ const SPREAD: usize = 37;
 const FROM: usize = 39;
 
 impl Ares {
-    fn passes(&self, device: &ID3D12Device) -> Option<&Passes> {
-        self.passes.get_or_init(|| Passes::new(device).inspect_err(|e| tracing::warn!("Ares: none: {e}")).ok()).as_ref()
+    fn passes(&self, device: &ID3D12Device, directed: bool) -> Option<&Passes> {
+        self.passes[usize::from(directed)].get_or_init(|| Passes::new(device, directed).inspect_err(|e| tracing::warn!("Ares: none: {e}")).ok()).as_ref()
     }
 
     /// Milliseconds of the card for a picture, once there are answers of its clock.
@@ -412,12 +438,17 @@ impl Ares {
         &self, device: &ID3D12Device, list: &ID3D12GraphicsCommandList7, bound: &Bound, size: [u32; 2], eye: Eye, frame: u64, wanted: &Wanted,
     ) -> Result<(), &'static str> {
         let does = wanted.tier.does().ok_or("it is off")?;
-        let passes = self.passes(device).ok_or("its programs could not be made")?;
+        let passes = self.passes(device, wanted.directed).ok_or("its programs could not be made")?;
         if !eye.axes.iter().flatten().chain(&eye.at).chain(&eye.scale).chain(&eye.moved).all(|v| v.is_finite()) || !(eye.near > 0.0) {
             return Err("the camera is none");
         }
         let mut memory = self.memory.lock().unwrap_or_else(|e| e.into_inner());
-        let bytes = bytes_for(size);
+        if memory.directed != wanted.directed {
+            // What is kept of the frames before does not say which way a place is open, or is old in that.
+            memory.held = Held::default();
+            memory.directed = wanted.directed;
+        }
+        let bytes = bytes_for(size, wanted.directed);
         if !memory.all.last().is_some_and(|m| m.0 >= bytes) {
             if memory.all.len() >= MEMORIES {
                 return Err("the picture's size changed too often");
@@ -482,7 +513,7 @@ impl Ares {
             return false;
         }
         let memory = self.memory.lock().unwrap_or_else(|e| e.into_inner());
-        let (Some(Some(passes)), Some(w), Some(m)) = (self.passes.get(), &memory.last, memory.all.last()) else { return false };
+        let (Some(Some(passes)), Some(w), Some(m)) = (self.passes[usize::from(memory.directed)].get(), &memory.last, memory.all.last()) else { return false };
         // (Of the picture `light` counted last.)
         let (clock, picture) = (self.clock.get().and_then(Option::as_ref), self.lit.load(Relaxed).saturating_sub(1));
         // SAFETY: as in `light`.

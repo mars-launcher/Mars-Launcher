@@ -2,7 +2,7 @@
 const $=s=>document.querySelector(s),el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e};
 const S={},V={};TABS.forEach(([t,gs])=>gs.forEach(([g,tag,rs])=>rs.forEach(r=>{r.tab=t;r.tag=tag;S[r.k]=r;V[r.k]=r.d})));
 /* What the launcher says: v = the values its files have ("file:key"), card, found = other launchers' saves, cache = bytes of shaders. A page opened by itself shows an example. */
-const HOST=window.HOST||{v:{'s:resolution':'1920x1080','s:upscaler':'fsr','s:upscaler_mode':'quality','s:frame_rate':'120','s:ray_tracing':'hardware'},card:{name:'AMD Radeon RX 6900 XT',maker:'AMD',mb:16368,small:false},found:[{id:0,n:'Suspect',files:64,bytes:4900000,at:1798360000,p:'C:\\Suspect\\native\\home'}],cache:1394000000,warm:'fully',rage:{rows:['rage_cores','rage_queue','rage_copies','rage_reserve','rage_room','rage_priority'],less:0},save:true,mouse:true,player:'Main save',modes:{vulkan:0,warp:15639213}};
+const HOST=window.HOST||{v:{'s:resolution':'1920x1080','s:upscaler':'fsr','s:upscaler_mode':'quality','s:frame_rate':'120','s:ray_tracing':'hardware'},card:{name:'AMD Radeon RX 6900 XT',maker:'AMD',mb:16368,small:false},found:[{id:0,n:'Suspect',files:64,bytes:4900000,at:1798360000,p:'C:\\Suspect\\native\\home'}],cache:1394000000,unused:212000000,warm:'fully',rage:{rows:['rage_cores','rage_queue','rage_copies','rage_reserve','rage_room','rage_priority'],less:0},save:true,mouse:true,player:'Main save',modes:{vulkan:0,warp:15639213}};
 const tell=(...a)=>window.chrome?.webview?.postMessage(a.join('\n'));
 const FAMS=[[/RX 9\d{3}/,'RDNA 4'],[/RX 7\d{3}|\b7[4-9]0M|8[4-9]0M/,'RDNA 3'],[/RX 6\d{3}|680M|660M/,'RDNA 2'],[/RX [45]\d0/,'Polaris 20'],[/RTX.* 50\d0/,'Blackwell'],[/RTX.* 40\d0/,'Ada Lovelace'],[/RTX.* 30\d0/,'Ampere'],[/(RTX.* 20|GTX 16)\d0/,'Turing'],[/Arc.* B\d/,'Battlemage'],[/Arc/,'Alchemist']];
 const MINE=(c=>{const maker=['NVIDIA','Intel'].includes(c?.maker)?c.maker:'AMD';return{maker,small:!!c&&c.mb<9000,fam:FAMS.find(f=>f[0].test(c?.name||''))?.[1]||{AMD:'RDNA 2',NVIDIA:'Ampere',Intel:'Alchemist'}[maker]}})(HOST.card);
@@ -21,10 +21,10 @@ const why=r=>r.no||(r.x==='new'?'Planned for Mars. Not built yet.':r.own&&V.pc_c
 const ADDON={
  noexcuse:{name:'unofficial FSR 4',native:()=>card.maker==='AMD'&&card.fam==='RDNA 4',can:()=>card.maker==='AMD'&&/RDNA/.test(card.fam),
   lead:"Native FSR 4 frame generation isn't supported on your card.",no:'Unofficial FSR 4 needs a Radeon RX 6000 or newer.',
-  points:['NoExcuse-FG by versodv. It is not from AMD or Mars.','Makes 2x to 6x frames, by its maker\'s account.','Yes opens its official download page. Put the files in the noexcuse-fg folder in the Mars folder; its setup also needs AMD\'s FSR 4.0.2 file.','Its licence allows personal use only. Single-player only.','Not tested in Mars: it may do nothing or crash the game. Choose FSR 3.1 to stop using it.']},
+  points:['NoExcuse-FG by versodv. It is not from AMD or Mars. Its licence allows personal use only: Yes means you accept it.','Yes downloads its official release (12 MB) from github.com/versodv/noexcuse-fg and runs its own setup, which downloads Microsoft\'s shader compiler. AMD\'s FSR files come from your PC, or from AMD.','Setting up takes a few minutes and opens a black window. Leave it until it closes.','Single-player only. Makes 2x to 6x frames, by its maker\'s account.','Not tested in Mars: it may do nothing or crash the game. Choose FSR 3.1 to stop using it.'],fetch:true},
  optiscaler:{name:'OptiScaler',native:()=>false,can:()=>card.fam!=='Polaris 20',
   lead:'This needs OptiScaler, an unofficial add-on.',no:"OptiScaler isn't offered for this card.",
-  points:['OptiScaler is a free open-source add-on. It is not from Mars or Intel.','XeSS makes 3x and 4x only on Intel Arc cards. On other cards it stops at 2x.','Yes opens its official download page. Put the files in the optiscaler folder in the Mars folder.','Single-player only.','Not tested in Mars: it may do nothing or crash the game. Choose FSR to stop using it.']}};
+  points:['OptiScaler is a free open-source add-on. It is not from Mars or Intel.','XeSS makes 3x and 4x only on Intel Arc cards. On other cards it stops at 2x.','Yes downloads its official release (70 MB) from github.com/optiscaler/OptiScaler and unpacks it for you.','Not tested in Mars: it may do nothing or crash the game. Turn OptiScaler off to stop using it.'],fetch:true}};
 HOST.addons??={};
 const SAME="The game asks for NVIDIA's DLSS frames, and AMD's FSR 3 would draw them anyway. You gain nothing over FSR, which Mars already has.";
 ADDON.nukems={name:'FSR',same:true,native:()=>ownFrames(),can:()=>true,lead:'DLSS to FSR 3 makes the same frames as FSR.',no:'',plain:SAME,points:[SAME]};
@@ -38,9 +38,9 @@ let ask=null,fetching='';
 const addonOf=(r,o)=>r.addon?.[o]&&ADDON[r.addon[o]],locked=(r,o)=>{const a=addonOf(r,o);return!!a&&!a.native()&&!HOST.addons[getOf(r.addon[o])]},tip=a=>`<b>${a.lead}</b><ul class="more">${a.points.map(t=>`<li>${t}</li>`).join('')}</ul>`;
 function answer(r,o,yes){if(!yes){ask=null;after();return}if(addonOf(r,o).same){ask=null;put('frame_generator','FSR');return}fetching=getOf(r.addon[o]);list(true);tell('addon',fetching)}
 function asking(r){const a=addonOf(r,ask.o),d=el('div','ask'),p=el('p','',`${a.lead}${a.can()?'':' '+a.no}`);p.setAttribute('role','status');d.append(p);if(a.plain&&a.can())d.append(el('p','plain',a.plain));
- if(fetching){d.append(el('span','none',`Opening the ${a.name} download page…`));return d}
+ if(fetching){d.append(el('span','none',a.fetch?`Downloading and setting up ${a.name}. This takes a few minutes…`:`Opening the ${a.name} download page…`));return d}
  const b=(t,c,f)=>{const x=el('button',c,t);x.onclick=f;d.append(x)};
- if(a.can()){const q=el('span','q',`${a.same?'Use FSR instead':`Open the ${a.name} download page`}? <span class="star" tabindex="0" aria-label="About this add-on">*<span class="tip" role="tooltip">${tip(a)}</span></span>`);hint(q.querySelector('.star'),q.querySelector('.tip'));d.append(q);b('Yes','btn yes',()=>answer(r,ask.o,true));b('No','btn',()=>answer(r,ask.o,false))}
+ if(a.can()){const q=el('span','q',`${a.same?'Use FSR instead':a.fetch?`Download and set up ${a.name}`:`Open the ${a.name} download page`}? <span class="star" tabindex="0" aria-label="About this add-on">*<span class="tip" role="tooltip">${tip(a)}</span></span>`);hint(q.querySelector('.star'),q.querySelector('.tip'));d.append(q);b('Yes','btn yes',()=>answer(r,ask.o,true));b('No','btn',()=>answer(r,ask.o,false))}
  else b('OK','btn',()=>answer(r,ask.o,false));return d}
 /* How the game is drawn is one value, so two modes are never on at once; each switch shows and sets it. */
 const MODES=Object.values(S).filter(r=>r.mode),modes=()=>MODES.forEach(r=>V[r.k]=V.graphics_mode===r.mode?'On':'Off');modes();
@@ -118,7 +118,7 @@ function openMenu(a,opts,cur,cb){if(menuFor===a)return closeMenu();closeMenu();c
  m.onkeydown=e=>{const n={ArrowDown:'nextElementSibling',ArrowUp:'previousElementSibling'}[e.key];if(n){e.preventDefault();document.activeElement[n]?.focus()}if(e.key==='Escape'){e.stopPropagation();closeMenu();a.focus()}}}
 addEventListener('pointerdown',e=>{if(menuEl&&!menuEl.contains(e.target)&&!menuFor.contains(e.target))closeMenu()});
 function control(r){const c=choices(r),v=V[r.k],box=el('div','ctl');
- if(r.a){box.append(...wipe());return box}
+ if(r.a){box.append(...(r.k==='shader_unused'?tidy():wipe()));return box}
  if(r.mode&&HOST.modes[r.mode]&&v==='Off'){box.append(...files(r));return box}
  if(r.hex){box.append(hex(r));return box}
  if(why(r)){box.append(el('span','none',isNew(r)?'Not built yet':v));return box}
@@ -198,12 +198,16 @@ let sayT;function say(t){const s=$('#say');s.textContent=t;s.classList.add('on')
 
 /* ---------- shader cache ---------- */
 const size=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':b>=1e6?Math.round(b/1e6)+' MB':b>0?'Under 1 MB':'';
-let sure=false,wiping=false;
+let sure=false,wiping=false,sureTidy=false,tidying=false;
 const WARM={cold:'Cold',partly:'Partly warmed',fully:'Fully warmed'};
 function wipe(){const b=(t,c,f)=>{const x=el('button','btn'+c,t);x.onclick=f;return x},show=s=>{sure=s;list(true);$('[data-k=shader_cache] .btn')?.focus({preventScroll:true})};
  if(wiping)return[el('span','none','Deleting')];if(HOST.cache==null)return[el('span','none','Checking')];if(!HOST.cache)return[el('span','none','Cold')];
  const all=size(HOST.cache)+(WARM[HOST.warm]?`, ${WARM[HOST.warm].toLowerCase()}`:'');
  return sure?[b('Keep','',()=>show(false)),b(`Delete ${size(HOST.cache)}`,' go',()=>{sure=false;wiping=true;list(true);tell('wipe')})]:[el('span','none',all),b('Delete','',()=>show(true))]}
+/* Only what nothing uses any more (`cache.rs`); null: not known yet. */
+function tidy(){const b=(t,c,f)=>{const x=el('button','btn'+c,t);x.onclick=f;return x},show=s=>{sureTidy=s;list(true);$('[data-k=shader_unused] .btn')?.focus({preventScroll:true})};
+ if(tidying)return[el('span','none','Deleting')];if(HOST.unused==null)return[el('span','none','Checking')];if(!HOST.unused)return[el('span','none','Nothing to delete')];
+ const n=size(HOST.unused);return sureTidy?[b('Keep','',()=>show(false)),b(`Delete ${n}`,' go',()=>{sureTidy=false;tidying=true;list(true);tell('tidy')})]:[el('span','none',`Frees ${n[0].toLowerCase()+n.slice(1)}`),b('Delete','',()=>show(true))]}
 
 /* ---------- other ways to draw ---------- */
 let getting='';
@@ -235,7 +239,21 @@ function dock(){const D=$('#dock'),f=[...D.querySelectorAll('button')].indexOf(d
 function help(){const G=$('#guide'),J=$('#jump'),put=(e,t)=>(e.textContent=t,e);TABS.forEach(([t,groups])=>{const h=el('h2','',icon(TI[t])+'<span></span>');put(h.lastChild,t);G.append(h);
  const j=put(el('button','btn'),t);j.onclick=()=>h.scrollIntoView({behavior:still?'auto':'smooth'});J.append(j);
  groups.forEach(([g,gx,rows])=>{const L=rows.filter(r=>!r.hide);if(!L.length)return;G.append(put(el('h3'),g));const box=el('div','glass');L.forEach(r=>{const d=el('div','item','<b></b><div><p></p><small></small></div>'),only=[r.x,r.tag,gx].includes('nv')?'NVIDIA cards only. ':r.x==='amd'?'AMD cards only. ':'';
-  put(d.querySelector('b'),r.l);put(d.querySelector('p'),r.t);if(r.addon){const m=Object.values(r.addon).flatMap(a=>ADDON[a].points);d.querySelector('p').after(el('ul','more',m.map(t=>`<li>${t}</li>`).join('')))}put(d.querySelector('small'),only+(why(r)||(r.c.length>9?`${r.c.length} choices, from ${r.c[0]} to ${r.c[r.c.length-1]}.`:`Choices: ${r.c.join(', ')}.`)+` Usual: ${r.d}.`));box.append(d)});G.append(box)})})}
+  put(d.querySelector('b'),r.l);put(d.querySelector('p'),r.t);if(r.addon){const m=Object.values(r.addon).flatMap(a=>ADDON[a].points);d.querySelector('p').after(el('ul','more',m.map(t=>`<li>${t}</li>`).join('')))}put(d.querySelector('small'),only+(why(r)||(r.c.length>9?`${r.c.length} choices, from ${r.c[0]} to ${r.c[r.c.length-1]}.`:`Choices: ${r.c.join(', ')}.`)+` Usual: ${r.d}.`));box.append(d)});G.append(box)})});hand()}
+/* Which files go where, for whoever places an add-on's files by hand. */
+const HAND=[
+ ['FSR 4 (NoExcuse-FG)','noexcuse-fg','You don\'t need to do this: picking FSR 4 and pressing Yes downloads it and sets it up. To place the files yourself instead:',[
+  'Get noexcuse-fg-v1.8.0-preview.1-release.zip from github.com/versodv/noexcuse-fg/releases. Extract everything in it into the folder, so that setup_shaders.bat and tools_bin sit directly inside.',
+  'Get FidelityFX SDK 2.4.0 from github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases. From its Kits\\FidelityFX\\signedbin folder, copy amd_fidelityfx_loader_dx12.dll and amd_fidelityfx_upscaler_dx12.dll into the folder.',
+  'From the same signedbin folder, copy amd_fidelityfx_framegeneration_dx12.dll somewhere else, rename that copy to fsr402_core.dll, then put it in the folder. The add-on has its own file with AMD\'s name: do not replace it.',
+  'Double-click setup_shaders.bat and wait until it says it is done.',
+  'Start Mars again and pick FSR 4.']],
+ ['OptiScaler','optiscaler','You don\'t need to do this: saying Yes to a choice that needs it downloads and unpacks it. To place the files yourself instead:',[
+  'Get the newest release from github.com/optiscaler/OptiScaler/releases. It is a .7z file, which 7-Zip opens.',
+  'Extract everything in it into the folder, so that OptiScaler.dll and OptiScaler.ini sit directly inside.',
+  'Start Mars again, turn on OptiScaler in Settings and press Save. In the game, Insert opens its menu.']]];
+function hand(){const G=$('#guide'),h=el('h2','',icon('folder')+'<span>Add-on files</span>'),j=el('button','btn'),box=el('div','glass');j.textContent='Add-on files';j.onclick=()=>h.scrollIntoView({behavior:still?'auto':'smooth'});$('#jump').append(j);
+ HAND.forEach(([name,folder,lead,steps])=>{const d=el('div','item','<b></b><div><p></p><ol class="more"></ol><small></small></div>');d.querySelector('b').textContent=name;d.querySelector('p').textContent=lead;d.querySelector('ol').innerHTML=steps.map(t=>`<li>${t}</li>`).join('');d.querySelector('small').textContent=`Folder: ${HOST.home?HOST.home+'\\'+folder:'the '+folder+' folder in Mars\'s home folder'}`;box.append(d)});G.append(h,box)}
 
 /* ---------- graphics card ---------- */
 const FAM={AMD:[['RDNA 4','RX 9000 cards'],['RDNA 3','RX 7000 cards'],['RDNA 2','RX 6000 cards'],['Polaris 20','RX 570 and RX 580']],
@@ -276,7 +294,8 @@ function saves(){const F=$('#found');F.innerHTML='';const box=(ok,n,t)=>{const d
   else b('Copy to Mars',' go',()=>{if(HOST.save){asked=f.id;saves()}else copy(f)})})}
 function copy(f){asked=-1;tell('copy',f.id);say('Copying')}
 /* ---------- what the launcher answers ---------- */
-window.MARS={added(n,e){fetching='';if(e){ask=null;after();say(e);return}HOST.addons[n]=true;const q=ask;ask=null;if(q)put(q.k,q.o);say(`${ADDON[n].name.replace(/^u/,'U')} is added. Press Save.`)},saved(e){if(e){[saved,savedCard]=before;after()}say(e?'Not saved. '+e:'Saved')},wiped(freed,left,e){wiping=false;HOST.cache=left;HOST.warm=null;list(true);if(left)tell('shaders');say(e||`Deleted ${size(freed)}. The next start makes new shaders.`)},
+window.MARS={added(n,e){fetching='';if(e){ask=null;after();say(e);return}HOST.addons[n]=true;const q=ask;ask=null;if(q)put(q.k,q.o);say(`${ADDON[n].name.replace(/^u/,'U')} is added. Press Save.`)},saved(e){if(e){[saved,savedCard]=before;after()}say(e?'Not saved. '+e:'Saved')},wiped(freed,left,e){wiping=false;HOST.cache=left;HOST.warm=null;list(true);if(left)tell('shaders');tell('unused');say(e||`Deleted ${size(freed)}. The next start makes new shaders.`)},
+ unused(b){HOST.unused=b;if($('[data-k=shader_unused]'))list(true)},tidied(freed,left,e){tidying=false;HOST.unused=left;list(true);tell('shaders');say(e||(freed?`Freed ${size(freed).replace('Under','under')}. The shaders you use are still there.`:'There was nothing left to delete.'))},
  card(why){HOST.lacks=why;dock()},shaders(b,w){HOST.cache=b;HOST.warm=w;if($('[data-k=shader_cache]'))list(true)},found(l){HOST.found=l;saves()},copied(id,e){const f=HOST.found.find(x=>x.id===id);if(f&&!e){f.done=true;HOST.save=true}saves();say(e||'Copied to Mars')},say,play(e,m){NAME[m]?refuse(m,e):say(e)},
  checked(m,e,all){HOST.modes=all;list(true);if(e&&V.graphics_mode===m)refuse(m,e)},got(m,e,all){getting='';HOST.modes=all;list(true);say(e||`${NAME[m]} is ready. Turn it on.`)}};
 function looking(){$('#found').innerHTML=`<div class="glass sv">${icon('folder')}<div><b>Looking for saves</b><span>Checking the folders other launchers use</span></div></div>`}
@@ -308,5 +327,5 @@ addEventListener('keydown',e=>{if(e.key==='F5'||e.ctrlKey&&/^[rpsfgu]$/i.test(e.
  else if(page==='settings'&&(e.key==='ArrowDown'||e.key==='ArrowUp')&&e.target.type!=='range'&&!menuEl){e.preventDefault();const R=[...document.querySelectorAll('.row')],i=R.findIndex(r=>r.dataset.k===at),n=R[Math.max(0,Math.min(R.length-1,i+(e.key==='ArrowDown'?1:-1)))];n?.querySelector('[aria-checked=true],button,input')?.focus();n?.scrollIntoView({block:'nearest'})}});
 let rz;addEventListener('resize',()=>{closeMenu();place();clearTimeout(rz);rz=setTimeout(sky,140);last=0;kick()});
 tabsDraw();list();saves();dock();help();side();const from=location.hash.slice(1);go(CAM[from]?from:'home');place();if(still)cam=CAM[page];sky();if(MG)stars=MG.prog(STAR_F,STAR_V);last=performance.now();kick();setTimeout(prep,60);
-if(window.HOST){tell('look');tell('shaders');tell('card')}
+if(window.HOST){tell('look');tell('shaders');tell('unused');tell('card')}
 tell('ready');

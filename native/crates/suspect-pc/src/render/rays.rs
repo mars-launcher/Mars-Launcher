@@ -562,16 +562,18 @@ impl Rays {
         }
     }
 
-    /// Memory for a structure: its address.
+    /// Memory for a structure: its address. Where none are built ([`Self::on`], for the whole run) it is an address alone, with no memory behind it:
+    /// nothing is built, made smaller, copied or traced there, and programs that name one get [`Self::nothing`].
     pub(crate) fn take(&self, bytes: u64) -> Option<u64> {
-        match self.structures.take(bytes) {
-            Ok(at) => {
+        let at = if self.on { self.structures.take(bytes).ok() } else { self.structures.take_bare(bytes) };
+        match at {
+            Some(at) => {
                 self.counts.taken.fetch_add(1, Relaxed);
                 self.notes("taken", at, bytes);
                 self.taken().insert(at, Taken { len: bytes, ..Default::default() });
                 Some(self.structures.va + at)
             }
-            Err(_) => {
+            None => {
                 self.counts.refused.fetch_add(1, Relaxed);
                 None
             }
@@ -591,7 +593,7 @@ impl Rays {
             return false;
         }
         let at = address - self.structures.va;
-        if self.structures.back(at, bytes).is_err() {
+        if self.on && self.structures.back(at, bytes).is_err() {
             self.counts.refused.fetch_add(1, Relaxed);
             return false;
         }
@@ -666,10 +668,12 @@ impl Rays {
         if let Some((place, bytes)) = t.beside {
             self.pool.leave(place, bytes, now);
         }
-        if t.dealt {
-            self.structures.leave_memory(at, t.len, now);
-        } else {
-            self.structures.leave(at, t.len, now);
+        // (Where none are built there is no memory to leave; and the addresses of a piece of the engine's stretch are the stretch's.)
+        match (self.on, t.dealt) {
+            (true, true) => self.structures.leave_memory(at, t.len, now),
+            (true, false) => self.structures.leave(at, t.len, now),
+            (false, false) => self.structures.leave_bare(at, t.len, now),
+            (false, true) => {}
         }
     }
 

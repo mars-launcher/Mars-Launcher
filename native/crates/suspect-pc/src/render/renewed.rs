@@ -13,6 +13,11 @@
 //! * their two filters: the sum of nine values, where their mean was meant, does not fit the atlas's byte;
 //! * the masks of materials: the surface's specular colour by the game's own curve.
 //!
+//! And from VODKA Continued (GPL-3.0-or-later; `NOTICE.md`):
+//! * the water's volume seen from under it: each group of pixels writes every column it covers, not one, which left columns of light;
+//! * the masks of materials again: the noise that fades reflections out on half-rough floors takes the whole frame number, not its last
+//!   three bits, which left it on the screen as grain.
+//!
 //! And one that a single kind of PC runs ([`ROUNDS_ON_RADV`]): the program that works out animation graphs in rounds. On AMD cards under
 //! vkd3d-proton RADV can read old values between two rounds, which deforms faces; ours keeps the first 4096 words in group memory. Nobody
 //! has seen the fault on another PC, and the pack's stays there. Its source is beside it in `shaders/programs`.
@@ -26,11 +31,12 @@ use super::desc::Stage;
 const AMD: u32 = 0x1002;
 
 /// Compute programs by hash, each in the forms a pack may have it in.
-static RENEWED: [(u64, &[&[u8]]); 9] = [
+static RENEWED: [(u64, &[&[u8]]); 10] = [
     (0x002e_93a6_cc2a_a355, &[include_bytes!("../../shaders/programs/002e93a6cc2aa355.dxil")]),
     (0x07c9_3bfb_77fe_cebb, &[include_bytes!("../../shaders/programs/07c93bfb77fecebb.dxil")]),
     (0x0e64_f14f_ae06_0d04, &[include_bytes!("../../shaders/programs/0e64f14fae060d04.dxil")]),
     (0x0e90_505e_ff27_4aa4, &[include_bytes!("../../shaders/programs/0e90505eff274aa4.dxil")]),
+    (0x926c_46ba_b3b8_6bd6, &[include_bytes!("../../shaders/programs/926c46bab3b86bd6.dxil")]),
     (0x96cc_b14e_f981_fd85, &[include_bytes!("../../shaders/programs/96ccb14ef981fd85.dxil")]),
     (0xdbdb_f362_9872_7135, &[include_bytes!("../../shaders/programs/dbdbf36298727135.dxil")]),
     (0xb1eb_5db3_61c1_0621, &[include_bytes!("../../shaders/programs/b1eb5db361c10621.tabled.dxil"), include_bytes!("../../shaders/programs/b1eb5db361c10621.dxil")]),

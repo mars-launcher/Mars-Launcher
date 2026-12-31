@@ -813,6 +813,8 @@
         "look.start.ares_bounce.about": "Quantité de lumière que les objets clairs envoient à ce qui est à côté. Seulement avec Ares.",
         "look.start.ares_contact.label": "Ares : ombres de contact",
         "look.start.ares_contact.about": "À quel point les coins et le sol sous les objets sont sombres. Seulement avec Ares.",
+        "look.start.ares_directional.label": "Ares : ombrage directionnel",
+        "look.start.ares_directional.about": "Les coins et les plis reçoivent la lumière du côté ouvert, et non uniformément, et les points brillants isolés de la lumière renvoyée sont atténués. Nouveau, pas encore vérifié en jeu. Seulement avec Ares.",
         "look.start.auto_quality.label": "Objectif de qualité auto",
         "look.start.auto_quality.about": "Tant que le jeu fait moins d'images par seconde, Ares descend d'un niveau (jamais sous Performance), puis l'ombrage des bords monte d'un niveau. Les deux reviennent quand il y a de la marge.",
         "look.start.ares.performance": "performance",

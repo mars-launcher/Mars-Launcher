@@ -351,7 +351,10 @@ bool eval_rt_stochastic(
     float specRoughAdj, float roughCurve, float4 rtCurve)
 {
     float4 cb256 = asfloat(cb5504_d(16));
-    float ign = eval_ign(pCenter, (float)((frameIdx5504 & 7u) + 4u));
+    // Not the console's `frame & 7`: the upscaler's jitter repeats every eight frames or a multiple of it, so each of its places met one noise
+    // for good and the fade stayed on the screen as grain. The whole number: the noise repeats after 256 frames.
+    // From VODKA Continued, which has it from larp-more-better's pull request 552 by Bionov (GPL-3.0-or-later).
+    float ign = eval_ign(pCenter, (float)((frameIdx5504 + 4u) & 0xffu));
     float ndv = dot(V, specN);
     float2 sc = gbufBit3 ? rtCurve.xy : rtCurve.zw;
     float2 c2 = gbufBit3 ? cb256.xy   : cb256.zw;

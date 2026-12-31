@@ -202,6 +202,12 @@ pub(super) enum Item {
     Profile,
     /// KEYBIND PRESETS: Enter lists the saved and shared presets (`super::keybinds`).
     KeybindPresets,
+    /// Whose keys count now, and the file they are in ([`keys_tab`]).
+    KeysFrom,
+    /// What the keys of an action are now: one of `truekeys::ROWS`, or of `mouse::CONTROLS` with Mars's own controls. It only shows them.
+    Key(usize),
+    /// The player's own presets of settings ([`studio::presets`]).
+    Presets,
     /// An action: every key, the mouse's sensitivity and its switches back to
     /// their defaults (`mouse::reset_defaults`), on a second press.
     ResetControls,
@@ -284,6 +290,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
                 "+ares",
                 "+ares_bounce",
                 "+ares_contact",
+                "+ares_directional",
                 "+auto_quality",
                 "+light_estimate",
                 "+shadow_lift",
@@ -984,6 +991,64 @@ fn fill_bindings(tabs: &mut [Tab], profile: mouse::Profile) {
     }
 }
 
+/// The tab of the keys as they are now.
+const KEYS: &str = "look.tab.keys";
+
+/// What every key does as the game has it now, from the files it goes by, not from a list of the usual ones.
+fn keys_tab() -> Tab {
+    let mut sections = vec![Section { title: "look.section.keys_from", items: vec![Item::KeysFrom] }];
+    if !suspect_input::truekeys::on() {
+        let items = mouse::CONTROLS.iter().enumerate().filter(|(_, m)| mouse::there_is(m.key)).map(|(i, _)| Item::Key(i)).collect();
+        sections.push(Section { title: "look.section.keys_all", items });
+        return Tab { name: KEYS, sections };
+    }
+    for (i, row) in suspect_input::truekeys::ROWS.iter().enumerate() {
+        let title = match row.place() {
+            "foot" => "look.section.keys_foot",
+            "aim" => "look.section.keys_aim",
+            "car" => "look.section.keys_car",
+            "boat" => "look.section.keys_boat",
+            "heli" => "look.section.keys_heli",
+            "plane" => "look.section.keys_plane",
+            _ => "look.section.keys_menu",
+        };
+        match sections.last_mut() {
+            Some(section) if section.title == title => section.items.push(Item::Key(i)),
+            _ => sections.push(Section { title, items: vec![Item::Key(i)] }),
+        }
+    }
+    Tab { name: KEYS, sections }
+}
+
+/// The name of a row of [`keys_tab`].
+fn key_label(i: usize) -> String {
+    if suspect_input::truekeys::on() {
+        t(&format!("look.keys.{}", suspect_input::truekeys::ROWS[i].name)).to_owned()
+    } else {
+        t(&format!("look.bind.{}", mouse::CONTROLS[i].key)).to_owned()
+    }
+}
+
+/// Its keys now.
+fn key_shown(i: usize) -> String {
+    if !suspect_input::truekeys::on() {
+        return binding_shown(i);
+    }
+    match suspect_input::truekeys::active().keys.get(i) {
+        Some(keys) if !keys.is_empty() => keys.join(", "),
+        _ => t("look.bind.none").to_owned(),
+    }
+}
+
+/// Where the keys are changed.
+fn keys_how() -> String {
+    if !suspect_input::truekeys::on() {
+        return t("look.keys.how_own").to_owned();
+    }
+    let file = suspect_input::truekeys::file().map(|file| file.display().to_string()).unwrap_or_default();
+    crate::panels::f1::base::core::i18n::format("look.keys.how_truekeys", &[&file])
+}
+
 /// The key layouts' names, in `mouse::Profile::ALL`'s order.
 fn profile_name(p: mouse::Profile) -> &'static str {
     t(match p {
@@ -1147,6 +1212,7 @@ fn tabs(s: &State) -> Vec<Tab> {
     // Online, a tab of its own after the Trainer's (`super::online`).
     let after_trainer = tabs.iter().position(|t| t.name == TRAINER).or_else(|| tabs.iter().position(|t| t.name == "look.tab.controls")).map_or(tabs.len(), |i| i + 1);
     tabs.insert(after_trainer, Tab { name: ONLINE, sections: vec![Section { title: online::section(online::page()), items: online::rows(&s.path).into_iter().map(Item::Online).collect() }] });
+    tabs.insert(after_controls, keys_tab());
     fill_bindings(&mut tabs, mouse::profile());
     fill_pad_bindings(&mut tabs);
     // Controls was a mile long: Input mode Controller leaves out the keyboard's and mouse's
@@ -1218,7 +1284,7 @@ fn tabs(s: &State) -> Vec<Tab> {
                 pages.push(Tab { name, sections: page.sections });
             }
         }
-        let order = [QUICK, "look.tab.picture", "DLSS 5", "look.tab.controls", "look.tab.display", "look.tab.advanced", TRAINER, ONLINE];
+        let order = [QUICK, "look.tab.picture", "DLSS 5", "look.tab.controls", KEYS, "look.tab.display", "look.tab.advanced", TRAINER, ONLINE];
         pages.sort_by_key(|p| order.iter().position(|&k| k == p.name).unwrap_or(order.len()));
         tabs = pages;
     }
@@ -1267,7 +1333,8 @@ fn tabs(s: &State) -> Vec<Tab> {
     if let Some(words) = &s.menu.look.search {
         let words: Vec<String> = words.split_whitespace().map(str::to_lowercase).collect();
         let mut found: Vec<Item> = Vec::new();
-        for t in tabs.iter().filter(|t| t.name != QUICK) {
+        // (Mars's own controls have their rows in Controls, where they can be changed.)
+        for t in tabs.iter().filter(|t| t.name != QUICK && (t.name != KEYS || suspect_input::truekeys::on())) {
             for section in &t.sections {
                 for &item in &section.items {
                     if !found.contains(&item) && named(&words, || format!("{} {}", label_of(s, item), t_section(section.title))) {
@@ -1373,6 +1440,8 @@ fn label_of(s: &State, item: Item) -> String {
         Item::Opt(o) => menu::setting_label(s.opts[o].def).to_owned(),
         Item::Start(i) => super::extra::words(super::extra::STARTS[i].key, "label").to_owned(),
         Item::Bind(i) => t(&format!("look.bind.{}", mouse::CONTROLS[i].key)).to_owned(),
+        Item::KeysFrom => t("look.keys.from.label").to_owned(),
+        Item::Key(i) => key_label(i),
         Item::Text => t("look.text.label").to_owned(),
         Item::Neural(k) => neural::label(k),
         Item::Online(r) => online::label(&s.path, r),
@@ -1556,6 +1625,7 @@ fn tools_action(item: Item) -> Option<&'static str> {
         Item::ExportControls => "look.share.export_controls",
         Item::ImportControls => "look.share.import_controls",
         Item::KeybindPresets => "look.keybinds",
+        Item::Presets => "look.presets",
         Item::AutoDetect => "look.auto",
         Item::ZipLogs => "look.zip_logs",
         Item::AddPlayer => "look.add_player",
@@ -1616,6 +1686,8 @@ const BAR_MENUS: &[BarMenuRow] = &[
         label: "look.bar.settings",
         min_width: 250.0,
         entries: &[
+            Some(Item::Presets),
+            None,
             Some(Item::Import),
             Some(Item::Export),
             Some(Item::ImportControls),
@@ -1817,6 +1889,7 @@ fn run_action(s: &mut State, item: Item, armed: bool) {
         Item::ExportSave => super::tools::export_save(s),
         Item::ImportSave => super::tools::open_import(s),
         Item::KeybindPresets => super::tools::open_keybinds(),
+        Item::Presets => studio::presets(s),
         Item::AutoDetect => super::tools::run_auto(s),
         Item::ZipLogs => super::tools::zip_logs(s),
         Item::AddPlayer => super::tools::add_player(s),
@@ -2060,6 +2133,7 @@ fn set_to(s: &mut State, item: Item, to: usize) {
         | Item::ImportControls
         | Item::ImportSave
         | Item::KeybindPresets
+        | Item::Presets
         | Item::AutoDetect
         | Item::ZipLogs
         | Item::AddPlayer
@@ -2068,6 +2142,8 @@ fn set_to(s: &mut State, item: Item, to: usize) {
         | Item::SaveQuit
         | Item::SaveNow
         | Item::Bind(_)
+        | Item::KeysFrom
+        | Item::Key(_)
         | Item::TrainerFold(_)
         | Item::TrainerTempt
         | Item::ResetControls => {}
@@ -2685,7 +2761,7 @@ pub(super) fn act_on(s: &mut State, act: u32) {
             }
             // The menu's actions are on the bar, not in a tab's rows; one put there would act
             // as on the bar.
-            Some(&item @ (Item::Export | Item::Import | Item::Restart(_) | Item::ResetAll | Item::ExportSave | Item::ImportSave | Item::ExportControls | Item::ImportControls | Item::KeybindPresets | Item::AutoDetect | Item::ZipLogs | Item::AddPlayer | Item::SwitchPlayer | Item::Close | Item::SaveQuit | Item::SaveNow)) => {
+            Some(&item @ (Item::Export | Item::Import | Item::Restart(_) | Item::ResetAll | Item::ExportSave | Item::ImportSave | Item::ExportControls | Item::ImportControls | Item::KeybindPresets | Item::Presets | Item::AutoDetect | Item::ZipLogs | Item::AddPlayer | Item::SwitchPlayer | Item::Close | Item::SaveQuit | Item::SaveNow)) => {
                 if act & CONFIRM != 0 {
                     run_action(s, item, armed);
                 }
@@ -2869,6 +2945,7 @@ pub(super) fn act_on(s: &mut State, act: u32) {
                 let to = if act & RESET != 0 { 0 } else if back { (now + n - 1) % n } else { (now + 1) % n };
                 set_pad_binding(s, i, to);
             }
+            Some(Item::KeysFrom | Item::Key(_)) => s.menu.note = Some(keys_how()),
             Some(&Item::Bind(i)) => {
                 // Enter: a key in the place of those the row has; Right: one more; X: those it was delivered with.
                 let add = act & RIGHT != 0;
@@ -3122,7 +3199,7 @@ fn view(s: &State) -> View {
                         pending,
                     }
                 }
-                item @ (Item::Export | Item::Import | Item::Restart(_) | Item::ResetAll | Item::ExportSave | Item::ImportSave | Item::ExportControls | Item::ImportControls | Item::KeybindPresets | Item::AutoDetect | Item::ZipLogs | Item::AddPlayer | Item::SwitchPlayer | Item::Close | Item::SaveQuit | Item::SaveNow) => {
+                item @ (Item::Export | Item::Import | Item::Restart(_) | Item::ResetAll | Item::ExportSave | Item::ImportSave | Item::ExportControls | Item::ImportControls | Item::KeybindPresets | Item::Presets | Item::AutoDetect | Item::ZipLogs | Item::AddPlayer | Item::SwitchPlayer | Item::Close | Item::SaveQuit | Item::SaveNow) => {
                     let key = action_key(item).unwrap_or_default();
                     Line::Row {
                         label: t(&format!("{key}.label")).to_owned(),
@@ -3176,6 +3253,23 @@ fn view(s: &State) -> View {
                     dim: false,
                     pending: false,
                 },
+                item @ (Item::KeysFrom | Item::Key(_)) => {
+                    let truekeys = suspect_input::truekeys::on();
+                    let value = match item {
+                        Item::Key(i) => key_shown(i),
+                        _ if truekeys => t("look.keys.from.truekeys").to_owned(),
+                        _ if mouse::live_enabled() => t("look.keys.from.own").to_owned(),
+                        _ => t("look.keys.from.off").to_owned(),
+                    };
+                    Line::Row {
+                        label: label_of(s, item),
+                        values: vec![value.clone()],
+                        value,
+                        control: Control::Choice,
+                        dim: !truekeys && !mouse::live_enabled(),
+                        pending: false,
+                    }
+                }
                 Item::Bind(i) => {
                     let value = if menu::rebinding(s) == Some(i) { t("look.bind.press").to_owned() } else { binding_shown(i) };
                     Line::Row {
@@ -3417,7 +3511,7 @@ fn view(s: &State) -> View {
                 notes,
             )
         }
-        Some(&item @ (Item::ResetAll | Item::ExportSave | Item::ImportSave | Item::ExportControls | Item::ImportControls | Item::KeybindPresets | Item::AutoDetect | Item::ZipLogs | Item::AddPlayer | Item::SwitchPlayer | Item::Close | Item::SaveQuit | Item::SaveNow)) => {
+        Some(&item @ (Item::ResetAll | Item::ExportSave | Item::ImportSave | Item::ExportControls | Item::ImportControls | Item::KeybindPresets | Item::Presets | Item::AutoDetect | Item::ZipLogs | Item::AddPlayer | Item::SwitchPlayer | Item::Close | Item::SaveQuit | Item::SaveNow)) => {
             let key = tools_action(item).unwrap_or_default();
             (t(&format!("{key}.label")).to_owned(), t(&format!("{key}.about")).to_owned(), Vec::new(), Vec::new())
         }
@@ -3493,6 +3587,15 @@ fn view(s: &State) -> View {
                 bindings::ACTIONS.iter().map(|&a| (pad_action_name(a), a == now)).collect(),
                 notes,
             )
+        }
+        Some(&item @ (Item::KeysFrom | Item::Key(_))) => {
+            let mut notes = vec![keys_how()];
+            if suspect_input::truekeys::on() {
+                // (A line with a mistake does nothing in the game either.)
+                notes.extend(suspect_input::truekeys::active().notes.iter().take(3).map(|why| crate::panels::f1::base::core::i18n::format("look.keys.not_read", &[why])));
+            }
+            let options = if let Item::Key(i) = item { vec![(key_shown(i), true)] } else { Vec::new() };
+            (label_of(s, item), t("look.keys.about").to_owned(), options, notes)
         }
         Some(&Item::Bind(i)) => {
             let mut notes = vec![t("look.bind.saved").to_owned()];
@@ -3728,6 +3831,12 @@ fn view(s: &State) -> View {
     // restart, listening for a key, and a key two controls share (that did not by default).
     let bound: Vec<String> = (0..mouse::CONTROLS.len()).map(binding_shown).collect();
     let unbound = t("look.bind.none");
+    let truekeys = suspect_input::truekeys::on();
+    let key_clash = match tabs[tab].name {
+        _ if truekeys => suspect_input::truekeys::active().clash.clone(),
+        KEYS => mouse::clashes(),
+        _ => Vec::new(),
+    };
     let playstation = crate::panels::f1::base::modules::gameinput::playstation_pad_present();
     let mut tags = vec![Vec::new(); lines.len()];
     for &(line, item) in &line_items {
@@ -3741,6 +3850,11 @@ fn view(s: &State) -> View {
         }
         match item {
             Item::Opt(o) if s.opts[o].def.page == Page::Untested => row.push((capital(t("look.tag.untested")), dmenu::Mark::Quiet)),
+            Item::Key(i) => {
+                if let Some(&Some(other)) = key_clash.get(i) {
+                    row.push((capital(&crate::panels::f1::base::core::i18n::format("look.tag.same_key", &[&key_label(other)])), dmenu::Mark::Bad));
+                }
+            }
             Item::Bind(i) if menu::rebinding(s) == Some(i) => row.push((capital(t("look.tag.listening")), dmenu::Mark::Info)),
             Item::Trainer(i) if s.menu.look.capture.as_ref().is_some_and(|c| c.option == i) => {
                 row.push((capital(t("trainer.hotkey.tag")), dmenu::Mark::Info))

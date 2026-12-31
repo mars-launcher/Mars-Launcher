@@ -810,6 +810,8 @@
         "look.start.ares_bounce.about": "Quanta luce le cose chiare mandano a ciò che sta accanto. Solo con Ares.",
         "look.start.ares_contact.label": "Ares: ombre di contatto",
         "look.start.ares_contact.about": "Quanto sono scuri gli angoli e il terreno sotto le cose. Solo con Ares.",
+        "look.start.ares_directional.label": "Ares: ombre direzionali",
+        "look.start.ares_directional.about": "Angoli e pieghe prendono luce dal lato aperto, non in modo uniforme, e i punti luminosi isolati nella luce riflessa vengono attenuati. Nuovo e non ancora verificato nel gioco. Solo con Ares.",
         "look.start.auto_quality.label": "Obiettivo qualità automatica",
         "look.start.auto_quality.about": "Finché il gioco fa meno fotogrammi al secondo, Ares scende di un livello (mai sotto Performance), poi l'ombreggiatura dei bordi sale di un livello. Entrambi tornano quando c'è margine.",
         "look.start.ares.performance": "prestazioni",

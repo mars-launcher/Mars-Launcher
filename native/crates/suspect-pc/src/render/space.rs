@@ -89,7 +89,11 @@ pub(crate) const SHORT: u64 = 0x7fff_0000;
 /// `MEM_TOP_DOWN`: from the highest free addresses on (low ones are what the title gets for its own 32-bit requests).
 const MEM_TOP_DOWN: u32 = 0x10_0000;
 /// How much of them we ask for, the first that is to be had.
-const SECOND: [u64; 5] = [1 << 30, 768 << 20, 512 << 20, 256 << 20, 128 << 20];
+const SECOND: [u64; 7] = [1 << 30, 768 << 20, 512 << 20, 256 << 20, 128 << 20, 112 << 20, MIN_SECOND];
+/// The start needs 96 MiB of them (the tables' buffer and the views' copies); the rest is for what is kept, which grows as it is asked for.
+const MIN_SECOND: u64 = 104 << 20;
+/// Where they may begin when none are to be had higher up.
+const SECOND_FLOOR: u64 = 64 << 20;
 
 /// Memory of the card's alone, for buffers where the processor cannot write it in place.
 const UNSEEN: D3D12_HEAP_PROPERTIES = D3D12_HEAP_PROPERTIES {
@@ -196,6 +200,8 @@ struct Backing {
     meant: HashMap<u64, Meant>,
     /// Granules the last holder left, and in which frame.
     leaving: VecDeque<(u64, u64)>,
+    /// The frame each of those was left in last. A granule left twice is in `leaving` twice, and only the second time counts.
+    left: HashMap<u64, u64>,
 }
 
 /// Who needs the title's own memory in a granule.
@@ -416,22 +422,85 @@ fn second() -> Option<Second> {
     }
 }
 
+/// (Where the low addresses lie in small pieces, as after the shaders' preparation on some PCs, the smaller sizes, a lower floor and the largest
+/// free gap are tried before the start gives up. After VODKA's Hustler, `render/space.rs`, by Sinkleberg.)
 fn low_addresses() -> Option<Second> {
-    for bytes in SECOND {
-        let mut within =
-            MEM_ADDRESS_REQUIREMENTS { LowestStartingAddress: (256 << 20) as *mut _, HighestEndingAddress: (SHORT - 1) as *mut _, Alignment: 0 };
-        let mut parameter = MEM_EXTENDED_PARAMETER::default();
-        parameter.Anonymous1._bitfield = MemExtendedParameterAddressRequirements.0 as u64;
-        parameter.Anonymous2.Pointer = (&raw mut within).cast();
-        // SAFETY: a plain reservation; the parameters live for the call.
-        let at = unsafe { VirtualAlloc2(None, None, bytes as usize, MEM_RESERVE | VIRTUAL_ALLOCATION_TYPE(MEM_TOP_DOWN), PAGE_NOACCESS.0, Some(&mut [parameter])) } as u64;
-        if at != 0 {
-            // (Reservations begin on granules.)
-            let granules = (bytes / GRANULE) as u32;
-            return Some(Second { from: at, granules, used: 0, of: HashMap::new(), at: HashMap::new(), free: HashMap::new() });
+    let taken = |at: u64, bytes: u64| {
+        // (Reservations begin on granules.)
+        Second { from: at, granules: (bytes / GRANULE) as u32, used: 0, of: HashMap::new(), at: HashMap::new(), free: HashMap::new() }
+    };
+    // (The lowest addresses are left for the title's 32-bit requests while that can be.)
+    for (floor, flags) in [(256 << 20, MEM_TOP_DOWN), (SECOND_FLOOR, MEM_TOP_DOWN), (SECOND_FLOOR, 0)] {
+        for bytes in SECOND {
+            let mut within =
+                MEM_ADDRESS_REQUIREMENTS { LowestStartingAddress: floor as *mut _, HighestEndingAddress: (SHORT - 1) as *mut _, Alignment: 0 };
+            let mut parameter = MEM_EXTENDED_PARAMETER::default();
+            parameter.Anonymous1._bitfield = MemExtendedParameterAddressRequirements.0 as u64;
+            parameter.Anonymous2.Pointer = (&raw mut within).cast();
+            // SAFETY: a plain reservation; the parameters live for the call.
+            let at = unsafe {
+                VirtualAlloc2(None, None, bytes as usize, MEM_RESERVE | VIRTUAL_ALLOCATION_TYPE(flags), PAGE_NOACCESS.0, Some(&mut [parameter]))
+            } as u64;
+            if at != 0 {
+                return Some(taken(at, bytes));
+            }
         }
     }
+    // The largest free gap there is, asked for by its address.
+    let mut cursor = SECOND_FLOOR;
+    let regions = std::iter::from_fn(|| {
+        if cursor >= SHORT {
+            return None;
+        }
+        let mut m = MEMORY_BASIC_INFORMATION::default();
+        // SAFETY: a question about the mapping; the buffer holds one full record.
+        if unsafe { VirtualQuery(Some(cursor as *const _), &mut m, size_of_val(&m)) } == 0 {
+            return None;
+        }
+        let base = m.BaseAddress as u64;
+        let end = base.checked_add(m.RegionSize as u64)?;
+        if end <= cursor {
+            return None;
+        }
+        cursor = end;
+        Some((base, end, m.State == MEM_FREE))
+    });
+    let (from, bytes) = largest_second_gap(regions);
+    if bytes >= MIN_SECOND {
+        // SAFETY: a reservation only. If another thread took the gap, it fails.
+        let at = unsafe { VirtualAlloc(Some(from as *const _), bytes as usize, MEM_RESERVE, PAGE_NOACCESS) } as u64;
+        if at != 0 {
+            return Some(taken(at, bytes));
+        }
+    }
+    tracing::warn!("space: no low addresses to be had; the largest free gap below 2 GiB has {} MiB", bytes >> 20);
     None
+}
+
+/// Of stretches of addresses (from, to, whether free): where the largest free one of whole granules below [`SHORT`] begins, and its bytes.
+fn largest_second_gap(regions: impl IntoIterator<Item = (u64, u64, bool)>) -> (u64, u64) {
+    let mut best = (0, 0);
+    for (base, end, free) in regions {
+        if !free || base >= SHORT {
+            continue;
+        }
+        let from = base.max(SECOND_FLOOR).next_multiple_of(GRANULE);
+        let bytes = (end.min(SHORT) / GRANULE * GRANULE).saturating_sub(from);
+        if bytes > best.1 {
+            best = (from, bytes);
+        }
+    }
+    best
+}
+
+impl Second {
+    /// Whether so many granules are still to be had.
+    fn has_room(&self, count: u64) -> Result<(), String> {
+        if u64::from(self.used) + count > u64::from(self.granules) {
+            return Err(format!("{} MiB of low addresses are too few", u64::from(self.granules) * GRANULE >> 20));
+        }
+        Ok(())
+    }
 }
 
 impl Drop for Space {
@@ -505,6 +574,7 @@ impl Space {
                 held: HashMap::new(),
                 meant: HashMap::new(),
                 leaving: VecDeque::new(),
+                left: HashMap::new(),
             }),
             mapper: if copies { Mapper::with_copies(device) } else { Mapper::new(device) }?,
             copies,
@@ -1085,6 +1155,7 @@ impl Space {
             if *held == 0 {
                 b.held.remove(&g);
                 b.leaving.push_back((frame, g));
+                b.left.insert(g, frame);
             }
         }
     }
@@ -1102,6 +1173,11 @@ impl Space {
             && since + FRAMES <= now
         {
             b.leaving.pop_front();
+            // (Held again since and left again: lists that are not over yet may read what lay there then. That stands further back.)
+            if b.left.get(&g) != Some(&since) {
+                continue;
+            }
+            b.left.remove(&g);
             // (Held again since: it leaves another time.)
             if !b.held.contains_key(&g)
                 && let Some(tile) = b.places.remove(&g)
@@ -1423,14 +1499,14 @@ impl Space {
     /// Memory of ours the processor writes in place, with an address below [`SHORT`] too: what is written there the programs can name.
     pub(crate) fn near(&self, bytes: u64) -> Result<Mapped, String> {
         let count = bytes.div_ceil(GRANULE);
+        // (Asked before a heap is made: what is kept in them asks again at every miss when they are all taken.)
+        self.lock().second.as_ref().ok_or("no low addresses are to be had")?.has_room(count)?;
         let h = self.heap(count * GRANULE)?;
         let (resource, cpu) = (h._whole.clone(), h.cpu);
         let mut b = self.lock();
         let n = b.heaps.len() as u32;
         let second = b.second.as_mut().ok_or("no low addresses are to be had")?;
-        if u64::from(second.used) + count > u64::from(second.granules) {
-            return Err(format!("{} MiB of low addresses are too few", u64::from(second.granules) * GRANULE >> 20));
-        }
+        second.has_room(count)?;
         let short = second.from + u64::from(second.used) * GRANULE;
         second.used += count as u32;
         b.heaps.push(Tiles::whole(h));
@@ -1942,6 +2018,41 @@ mod tests {
         }
         assert_eq!(space.bytes_on_card(), space.counts.heaps.load(Relaxed) - len - space.counts.beside.load(Relaxed));
         println!("{}", space.line());
+    }
+
+    /// A buffer goes, another comes to its place and goes as well: lists in flight still read that one, however long ago the first one went.
+    /// (After VODKA's Hustler, `render/space.rs`.)
+    #[test]
+    fn memory_that_was_left_twice_stays_as_long_as_after_the_second_time() {
+        let Some(gpu) = Gpu::get() else { return };
+        let space = Space::new(&gpu.device).expect("the space");
+        let a = 3u64 << 30;
+        for between in 0..FRAMES {
+            space.hold(a, 100).expect("held");
+            space.let_go(a, 100);
+            space.hold(a, 200).expect("held again");
+            (0..between).for_each(|_| space.frame());
+            space.let_go(a, 200);
+            for n in 0..FRAMES {
+                assert!(space.backed(a, 4), "gone {n} frames after it was left, {between} after it was left before");
+                space.frame();
+            }
+            assert!(!space.backed(a, 4), "nobody has it any more");
+        }
+        assert_eq!(gpu.complaints(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_largest_free_gap_of_whole_granules_below_short_is_taken() {
+        let floor = SECOND_FLOOR;
+        assert_eq!(largest_second_gap([(0, floor + GRANULE + 1, true)]), (floor, GRANULE));
+        assert_eq!(largest_second_gap([(SHORT - GRANULE - 1, SHORT + GRANULE, true)]), (SHORT - GRANULE, GRANULE));
+        assert_eq!(largest_second_gap([(floor + 1, floor + 2 * GRANULE - 1, true)]), (0, 0));
+        assert_eq!(largest_second_gap([(SHORT, u64::MAX, true)]), (0, 0));
+        // Two free stretches with a taken one between are not one.
+        let regions = [(floor, floor + (48 << 20), true), (floor + (48 << 20), 256 << 20, false), (256 << 20, (256 << 20) + MIN_SECOND, true)];
+        assert_eq!(largest_second_gap(regions), (256 << 20, MIN_SECOND));
+        assert_eq!(SECOND.last(), Some(&MIN_SECOND));
     }
 
     #[test]

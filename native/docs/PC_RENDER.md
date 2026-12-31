@@ -319,6 +319,8 @@ at the limit of 50 ms, most of them for a map of 128x72 the title writes anew in
 
 Whole textures nobody shows any more are kept by their name in the files and their first level, for as long as Windows says the card has room (1 GB is left
 to everybody else, and with more than 12 GB a third of what is beyond them), the oldest go first. When the engine wants one again nothing is read.
+However much room there is, they are 1 GiB at the most: without that limit one long run had 4915 MiB of them.
+`SUSPECT_NATIVE_PC_RENDER_KEPT_MIB=<n>` sets another one in MiB (`0`: none stay), `off` leaves only the card's room as the limit.
 
 Memory comes in heaps of 64 MiB, dealt out in steps of 64 KiB; textures whose finest level has at most 64 KiB come from heaps of 4 MiB in steps of 4 KiB. The
 first heap with room is taken, so that the last ones run empty and go. When the card is short of memory, and when many heaps have holes, the textures that are
@@ -618,6 +620,8 @@ functions of both kinds of contexts), `shaders/rays.hlsl`.
 A program names a structure by a view in a table; it is bound as a root view (`t248` and on). `rt_pack.py` of the notes puts these rows into the
 binding data. The setting `ray_tracing` = off (`SUSPECT_NATIVE_RAY_TRACING`; `SUSPECT_NATIVE_PC_RENDER_RAYS=0` does the same) builds nothing: every structure is an empty one,
 and the engine is told that one of geometry takes no memory, so it keeps none for them. It counts from the start of the program.
+The engine still takes memory for its structures of instances: it gets addresses with nothing behind them, as nothing is ever built, copied or traced
+there and programs that name one get the empty structure, which has memory of its own.
 
 **Programs written by hand take a table's word as a view's number** wherever they do not read constants with it. The binding data has to
 name those entries (`slot_views`), or the recorder hands out the short address the other programs understand as well, the program looks up
@@ -681,6 +685,8 @@ passes of ours follow right behind them in the same list; with rays on none of t
 | the same | writes one grey light everywhere instead | `neutral_probe` (off) |
 | lights the air, and the layer one sees through | no brighter than a multiple of the light around | `fog_cap` (1; for the second always 1) |
 | gives reflections without a hit the sky | the sky is left out; with the setting, the gathered light along the reflected ray, on glass and on solid surfaces (a rough colour, no picture of things) | `reflection_estimate` (on) |
+| resolves the light from others, for what rough surfaces, hair and skin mirror (entries 19 and 20) | the estimate, in place of nothing indoors and the open sky out of doors (likely why people turned white as they stepped through a door; not yet checked in the game) | `reflection_estimate` (on) |
+| lights what reflected rays hit, on solid surfaces | a lone bright texel is no brighter than four times the third brightest around it, or than four times the room: only what is on the screen is hit without rays, so single texels that found a bright window were likely the white dots beside it until some frames had been mixed (read in a recording, in captures and in the programs; not yet checked in the game). Lines of one texel are held down as well | `SUSPECT_NATIVE_REFLECTION_CALM` (on) |
 | measures light at places (a phone's screen has its light from there) | no less than three times the light around | |
 | makes a mirror's mask, then draws the sky into the mirror's view | the light around on the colours of what the mirror shows | `mirror_light` (1) |
 
@@ -717,6 +723,7 @@ writes the light of each pixel in the place of the estimate's last pass. Behind 
   smaller picture in a frame goes without Ares.
 * The picture's slow means count for no more than twice what this frame has, measured with all of the lamps' light: rooms were lit by the street for seconds after one came in,
   and held against anything that Ares lights itself, a lit hall (Status Auto Imports, x -562, y 1467) went black.
+* That measure of the frame follows over some 25 frames (`estimate_mean`). It was the frame's alone, and a lobby lost most of its light within a few frames as a bright window left the view.
 * Beside rays (2026-12-29, the middle of the picture's tiles): a street by day is right, Megamundo's lobby 3.4 times too dark and the car dealer's hall 23 times. `light_estimate` at 3
   leaves 2 and 4.8 times, and makes the street 2.5 times too bright. Counting lamps for up to 200 in the mean, not 20, gave little (17 times).
 * In even light nothing changes: what covers a place sends as much as it takes away (a test).
@@ -734,7 +741,14 @@ writes the light of each pixel in the place of the estimate's last pass. Behind 
 * Building shadows with teeth like stairs are not a coarse map: at the street at -668, 125 they are the balconies of the tower behind the houses, one step for each floor. They keep their size with
   `directional_shadow_quality` low, medium and ultra, and from 7:30 to 17:00 straight walls throw straight edges. Ultra makes edges near by sharper, for about 3 of 40 frames a second.
 
-Settings, counting from the next frame on: `ares` (`SUSPECT_NATIVE_ARES`), `ares_bounce` (`SUSPECT_NATIVE_ARES_BOUNCE`), `ares_contact` (`SUSPECT_NATIVE_ARES_CONTACT`).
+* Directional shade (`ares_directional`, off as delivered, not yet looked at in the game): the walk also keeps which way a point is open, as the way its surface faces less 1.5 times
+  the way to what covers it. The light around has a direction, and is asked for along that way instead of the surface's own. In the open, and in light that is the same from everywhere,
+  nothing changes. A copy of the walk in Python was held against the exact answer for a black wall three metres high: 0.25 m from it the way is off by 0.31 of 0.32 with Quality's lines
+  and places, 1 m from it by 0.25 of 0.29. In the same programs a point of the bounced light that is more than 1.5 times as bright as all eight beside it is held down before it is
+  kept, and a pixel that faces as none of the points around it does takes the nearest point's way. The programs are of their own (`_directed`): without the setting those of before run.
+
+Settings, counting from the next frame on: `ares` (`SUSPECT_NATIVE_ARES`), `ares_bounce` (`SUSPECT_NATIVE_ARES_BOUNCE`), `ares_contact` (`SUSPECT_NATIVE_ARES_CONTACT`),
+`ares_directional` (`SUSPECT_NATIVE_ARES_DIRECTIONAL`).
 
 ## Copies
 
@@ -918,6 +932,11 @@ may make the same one at once; the first in stays), and each of the engine's sha
 * F2, F9 and the menu say how busy the card is: the driver's word, or how much of a usual frame the graphics queue worked on our lists (`work.rs`),
   whichever is more. A pause makes the driver's far too little. Lists have that clock only while one of these is open.
 * `SUSPECT_NATIVE_PC_RENDER_TIMES=1`: the card's own time for each program, target and kind of work (`clock.rs`); `=2` names more.
+  Behind each such line: `processor time of this program a second` (all threads together, since the line before; 2.00 s is two processors at work all
+  the time) and `video memory` (what this program has of the card's now, what Windows gives it, and what lies beside it in the PC's memory).
+  With it the log's `buffers:` line also says how often an upload of a buffer had the very bytes of the one before to the same place, looked at in one
+  second of every eight (`buffers.rs`). That costs some processor time in those seconds. It is a measurement only: nothing is left out, and as the card
+  writes into some buffers, not every such upload could be.
 * `shot` also writes `<shot>-list.txt`: each draw and dispatch with its programs and what was bound, the order the lists ran in (`RAN`) and what was
   left out (`LEFT OUT`). `t2.5=` is entry 5 of the table in slot 2; `n2.5=` one a program takes by its number alone.
 * `SUSPECT_NATIVE_PC_RENDER_LOOK=<hash>+<hash>` with a `shot`: `<shot>-look.txt` says from where in the engine such a program was called (`called from`), and has
@@ -956,6 +975,7 @@ may make the same one at once; the first in stays), and each of the engine's sha
 | `SUSPECT_NATIVE_PC_RENDER_PIPELINES=<n>` | so many pipeline states stay at the most, whatever memory the PC has (few of them: a test of taking away and making again) |
 | `SUSPECT_NATIVE_CARD_BUDGET_MB=<n>` | the game takes no more of the card's memory than this (4096, 6144, 8192, 10240, 12288) |
 | `SUSPECT_NATIVE_RRB=1` | textures of the files that the card has no room for lie in the PC's memory |
+| `SUSPECT_NATIVE_PC_RENDER_KEPT_MIB=<n>`, `off` | textures of the files that nobody shows are so many MiB at the most (1024; `off`: as many as the card has room for) |
 | `SUSPECT_NATIVE_KEPT_INTO_PAGE_FILE=1` | textures nobody shows may stay until the page file has grown as far as it may (without it they go while 4 GB are left of what Windows can promise as things are) |
 | `SUSPECT_NATIVE_PIPELINE_RELEASE=0` | no pipeline state is taken away while the game runs, however many there are |
 | `SUSPECT_NATIVE_WHAT_LIMITS_FPS=1` | the panel that says what limits the frames (F2) is there from the start |

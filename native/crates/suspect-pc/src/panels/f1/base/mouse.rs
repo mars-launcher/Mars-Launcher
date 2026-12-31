@@ -1062,6 +1062,12 @@ pub(crate) fn clear_control(row: &str) -> Result<PathBuf, String> {
     write(row, &[])
 }
 
+/// For each of [`CONTROLS`] another row that has one of its keys, where the two do not share one as delivered.
+pub(crate) fn clashes() -> Vec<Option<usize>> {
+    let [now, usual] = [keys_of as fn(&str) -> Vec<String>, delivered].map(|keys| CONTROLS.iter().map(|m| keys(m.key)).collect::<Vec<_>>());
+    suspect_input::truekeys::clashes(&now, &usual, |_, _| true)
+}
+
 /// The labels of the other rows with that key.
 pub(crate) fn rows_sharing_key(row: &str, vk: u8) -> Vec<&'static str> {
     let key = vk_name(normalize_rebind_vk(vk));

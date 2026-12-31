@@ -625,4 +625,9 @@ fn the_rows_of_ares_offer_what_the_settings_know() {
         known.sort_unstable();
         assert_eq!(row, known, "{key}");
     }
+    // Directional shade is off until somebody asks for it: in the row, and in the settings file.
+    let directional = suspect_game::settings::SETTINGS.iter().find(|s| s.key == "ares_directional").unwrap();
+    assert_eq!((directional.choices[0].text, directional.choices[0].value), ("off", 0.0));
+    assert_eq!(extra::STARTS[extra::start("ares_directional").unwrap()].values[0].1, "menu.choice.off");
+    assert_eq!(lighting::variable_for("ares_directional", "1"), Some(("SUSPECT_NATIVE_ARES_DIRECTIONAL", "1")));
 }

@@ -104,7 +104,8 @@ fn kind_of(maker: u32, number: u32, device: &ID3D12Device, rays: bool) -> suspec
     let amd = maker == 0x1002;
     let rdna2 = amd && suspect_pack::is_rdna2(number);
     let lean = rdna2 && std::env::var("SUSPECT_NATIVE_LEAN").is_ok_and(|value| value.trim() == "1");
-    suspect_pack::Card { nvidia: maker == 0x10de, amd, rdna2, lean, lanes: if known { waves.WaveLaneCountMax } else { 32 }, rays }
+    let water_fix = std::env::var("SUSPECT_NATIVE_WATER_RAY_FIX").is_ok_and(|value| value.trim() == "1");
+    suspect_pack::Card { nvidia: maker == 0x10de, amd, rdna2, lean, water_fix, lanes: if known { waves.WaveLaneCountMax } else { 32 }, rays }
 }
 
 fn read(said: &str) -> Option<Result<String>> {

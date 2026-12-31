@@ -178,8 +178,11 @@ void mean(uint one : SV_GroupIndex) {
     float4 was = cells[CELLS];
     float3 now = sum / CELLS;
     float rate = dot(now, LUMA) < dot(was.rgb, LUMA) ? follow * 0.25 : follow;
-    // (In w how bright this frame is with all of the lamps' light, which `ares.hlsl` holds the slow means against. Never 0: that says there is none yet.)
-    cells[CELLS] = float4(was.a > 0.0 ? lerp(was.rgb, now, rate) : now, max(dot(whole / CELLS, LUMA), 1e-6));
+    // (In w how bright the picture is with all of the lamps' light, which `ares.hlsl` holds the slow means against. Never 0: that says there is none yet.
+    // Over some frames, not of this one alone: a bright window that left the view took most of a room's light with it at once, and the room flickered as one
+    // looked around. Still four times faster than the means fall, so a room entered from the sun is lit by the street for about a second at the most.)
+    float bright = max(dot(whole / CELLS, LUMA), 1e-6);
+    cells[CELLS] = float4(was.a > 0.0 ? lerp(was.rgb, now, rate) : now, was.a > 0.0 ? lerp(was.a, bright, follow) : bright);
     // At the same rate, so that their difference is only what the lamps were held down by.
     cells[WHOLE] = float4(was.a > 0.0 ? lerp(cells[WHOLE].rgb, whole / CELLS, rate) : whole / CELLS, dot(now, LUMA));
 }
@@ -519,6 +522,42 @@ void neutral(uint3 at : SV_DispatchThreadID) {
 [numthreads(8, 8, 1)]
 void nothing(uint3 at : SV_DispatchThreadID) {
     reflected[at.xy] = 0.0;
+}
+
+// Behind the engine's program that lights what reflected rays hit. Without rays only what is on the screen is hit, here and there, and a lone texel that
+// hits a bright window stands among dim ones: the engine's filter has nothing to spread it with, and where there is no frame before (after a cut, beside
+// what moves) it is on the screen as a white dot. A texel is no brighter than `level` times the third brightest of the eight around it, or than `level`
+// times the room: a window's reflection has bright ones around each of its texels and stays, and only lone ones, pairs and lines of one texel are held down.
+// (A texel beside the group's edge may see one of the next group's already held down: at worst the corner of a bright patch goes with it.)
+groupshared float around_it[100];
+float bright_at(int2 p) {
+    // (Outside of the picture this reads nought.)
+    float3 c = reflected[uint2(p)];
+    return any(isnan(c)) || any(isinf(c)) ? 0.0 : dot(max(c, 0.0), LUMA);
+}
+[RootSignature(RS)]
+[numthreads(8, 8, 1)]
+void lone_hits(uint3 at : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 part : SV_GroupThreadID, uint one : SV_GroupIndex) {
+    int2 first = int2(group.xy * 8) - 1;
+    for (uint i = one; i < 100; i += 64) around_it[i] = bright_at(first + int2(i % 10, i / 10));
+    GroupMemoryBarrierWithGroupSync();
+    uint w, h;
+    reflected.GetDimensions(w, h);
+    if (at.x >= w || at.y >= h || cells[CELLS].a == 0.0) return;
+    uint own = (part.y + 1) * 10 + part.x + 1;
+    float3 top = 0.0;
+    for (uint k = 0; k < 9; k++) {
+        if (k == 4) continue;
+        float v = around_it[own + (k / 3) * 10 + k % 3 - 11];
+        if (v > top.x) top = float3(v, top.xy);
+        else if (v > top.y) top = float3(top.x, v, top.y);
+        else if (v > top.z) top.z = v;
+    }
+    float room = dot(cells[CELLS].rgb, LUMA);
+    float most = level * max(top.z, isfinite(room) ? max(room, 0.0) : 0.0);
+    float3 c = reflected[at.xy];
+    if (any(isnan(c)) || any(isinf(c))) reflected[at.xy] = 0.0;
+    else if (around_it[own] > most) reflected[at.xy] = c * (most / around_it[own]);
 }
 
 // The light the engine measures at places of its choosing, by which it lights a phone's screen among others: 56 bytes each, nine

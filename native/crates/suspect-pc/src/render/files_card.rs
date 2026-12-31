@@ -181,6 +181,8 @@ pub(super) struct Tex {
     pub(super) held: u32,
     pub(super) levels: u32,
     made: Mutex<Stand>,
+    /// Whether a list that writes into it was recorded. Before that there is nothing in it to take along when it moves.
+    filled: AtomicBool,
     /// Handles that have shown it. (Some do not any more.)
     pub(super) by: Mutex<Vec<u64>>,
 }
@@ -219,6 +221,7 @@ impl Tex {
             held,
             levels: l.mips - base,
             made: Mutex::new(Stand::New),
+            filled: AtomicBool::new(false),
             by: Mutex::default(),
         })
     }
@@ -582,18 +585,25 @@ impl Card {
         let short = self.short.load(Relaxed);
         let mut moves = Vec::new();
         for (kind, heaps) in lock(&self.heaps).iter_mut().enumerate() {
-            let (mut all, mut free, mut closing) = (0, 0, 0);
+            // (`open`: free where something can be placed; `leaving`: what is still to come there from the heaps that become empty.)
+            let (mut all, mut open, mut leaving, mut closing) = (0, 0, 0, 0);
             for h in heaps.iter_mut().flatten() {
                 if h.closing.is_some_and(|c| c.elapsed() >= STUBBORN) {
                     (h.closing, h.rests) = (None, Some(Instant::now()));
                     self.counts.stubborn.fetch_add(1, Relaxed);
                 }
                 closing += usize::from(h.closing.is_some());
+                if h.closing.is_some() {
+                    leaving += h.used;
+                }
                 if !h.beside {
                     all += h.bytes;
-                    free += h.bytes - h.used;
+                    if h.closing.is_none() {
+                        open += h.bytes - h.used;
+                    }
                 }
             }
+            let free = unpromised(open, leaving);
             let rested = |h: &Heap| h.closing.is_none() && h.used > 0 && h.rests.is_none_or(|r| r.elapsed() >= REST);
             if closing == 0
                 && let Some(from) = turns(limit::beside(), self.left.load(Relaxed), HEAP[kind])
@@ -608,7 +618,7 @@ impl Card {
                 continue;
             }
             // (Some is lost where the others have it in short stretches.)
-            let fits = |h: &Heap| h.used <= h.bytes / 4 * 3 && h.used + h.used / 4 <= free - (h.bytes - h.used);
+            let fits = |h: &Heap| h.used <= h.bytes / 4 * 3 && h.used + h.used / 4 <= free.saturating_sub(h.bytes - h.used);
             if let Some(h) = heaps.iter_mut().flatten().filter(|h| !h.beside && fits(h) && rested(h)).min_by_key(|h| h.used) {
                 h.closing = Some(Instant::now());
                 moves.extend(h.of.values().cloned());
@@ -974,6 +984,11 @@ struct Flight {
     _held: Vec<Arc<Made>>,
 }
 
+/// Of the free bytes in heaps that stay, those that what is on its way out of the closing ones does not take. (After VODKA, `render/files_card.rs`.)
+fn unpromised(open: u64, leaving: u64) -> u64 {
+    open.saturating_sub(leaving)
+}
+
 type Recorded = (ID3D12CommandAllocator, ID3D12GraphicsCommandList7);
 
 /// Records the copies of some jobs; `held`: what lists that name it need to live.
@@ -981,6 +996,9 @@ fn fill(card: &Card, list: &ID3D12GraphicsCommandList7, jobs: &[Job], held: &mut
     let c = &card.counts;
     for job in jobs {
         let Some(into) = job.into.there() else { continue };
+        if job.kept.is_some() || !job.uploads.is_empty() {
+            job.into.filled.store(true, Relaxed);
+        }
         // SAFETY: the list names textures and buffers the jobs and `held` hold, which are kept until it has run.
         unsafe {
             if let Some((old, parts)) = &job.kept
@@ -1082,14 +1100,21 @@ impl Worker {
         }
         // (Copies of whole textures nobody writes. What was in their places before is of no interest.)
         let (mut moves, mut held) = (Vec::with_capacity(some.len()), Vec::with_capacity(some.len()));
+        let mut written = Vec::with_capacity(some.len());
         for t in some {
-            if let Some((old, new)) = t.there().zip(t.make()) {
-                held.push(old);
-                moves.push((t, new));
+            let Some((old, new)) = t.there().zip(t.make()) else { continue };
+            if t.filled.load(Relaxed) {
+                written.push((new.clone(), old.clone()));
+            } else {
+                // Nothing to copy yet. What fills it may be recorded before the card is through with this list, so it goes to the new place from now
+                // on. (After VODKA's Hustler, `render/files_card.rs`.)
+                *lock(&t.made) = Stand::There(new.clone());
             }
+            held.push(old);
+            moves.push((t, new));
         }
         // SAFETY: two textures of one description each; both are held until the list has run.
-        let copies = |list: &ID3D12GraphicsCommandList7| held.iter().zip(&moves).for_each(|(old, (_, new))| unsafe { list.CopyResource(&new.resource, &old.resource) });
+        let copies = |list: &ID3D12GraphicsCommandList7| written.iter().for_each(|(new, old)| unsafe { list.CopyResource(&new.resource, &old.resource) });
         match self.record(card, copies) {
             Ok((value, recorded)) => self.flights.push_back(Flight { value, jobs: Vec::new(), moves, recorded, _held: held }),
             Err(why) => card.failed(&why),
@@ -1181,6 +1206,11 @@ mod tests {
     use super::super::files_tiles::tests::{described, painted};
     use super::super::testgpu::Gpu;
     use super::*;
+
+    #[test]
+    fn free_space_is_promised_to_one_closing_heap_only() {
+        assert_eq!((unpromised(300, 0), unpromised(300, 120), unpromised(100, 120)), (300, 180, 0));
+    }
 
     #[test]
     fn stretches_are_dealt_out_the_shortest_first_and_join_again() {
@@ -1565,6 +1595,39 @@ mod tests {
             for level in 0..l.desc.mips {
                 assert!(card.read(t, l, level).expect("read") == pieces[&(level, 0)], "level {level}");
             }
+        }
+        assert_eq!((gpu.complaints(), card.counts.failed.load(Relaxed)), (Vec::new(), 0));
+    }
+
+    /// A texture has its place before the card fills it, and may have to leave that in between: what it is filled with then goes to where it lies next.
+    #[test]
+    fn one_that_moves_before_it_is_filled_is_filled_where_it_lies_then() {
+        let Some(gpu) = Gpu::get() else { return };
+        let card = Card::new(&gpu.device).expect("a card");
+        let mut worker = Worker::default();
+        let k = described(3, 256, 256, 1, 9, 98);
+        let l = tiles::layout(&k).expect("a layout");
+        let (tiled, pieces) = painted(&l, 11);
+        let read = Read { bytes: &tiled, offset: 0, image: &l, shift: 0 };
+        let same = |t: &Tex| (0..l.desc.mips).all(|level| card.read(t, &l, level).expect("read") == pieces[&(level, 0)]);
+        for filled_before in [false, true] {
+            // (As the thread that lays its rows out leaves it.)
+            let t = Tex::new(&card, &k, &l, 0);
+            let upload = card.lay(&t, &read, &read.pieces((0, l.desc.mips)).0).expect("room").0;
+            let was = t.there().expect("a texture").place;
+            let mut job = Some(Job { handle: 1, into: t.clone(), uploads: vec![upload], kept: None, since: Instant::now() });
+            if filled_before {
+                card.send(job.take().expect("a job"));
+                settle(&card, &mut worker);
+            }
+            // Its heap is to become empty, and the worker sends what lies there elsewhere; only then the rows come.
+            lock(&card.heaps).iter_mut().flatten().flatten().for_each(|h| h.closing = Some(Instant::now()));
+            lock(&card.moves).push_back(Arc::downgrade(&t));
+            worker.moves(&card);
+            job.into_iter().for_each(|j| card.send(j));
+            settle(&card, &mut worker);
+            assert!(t.there().expect("a texture").place != was, "it lies elsewhere");
+            assert!(same(&t), "filled before it moved: {filled_before}");
         }
         assert_eq!((gpu.complaints(), card.counts.failed.load(Relaxed)), (Vec::new(), 0));
     }

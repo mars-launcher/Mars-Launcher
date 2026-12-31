@@ -17,10 +17,10 @@ A PR that adds, moves or removes a crate, app, tool, top-level doc or `docs/` pa
 - `NOTICE.md`: upstream projects and licences. Topics: licence, upstream, attribution.
 - `CREDITS.md`: contributors. Topics: credits, authors.
 - `THIRD-PARTY-NOTICES.md`: licence texts for code adapted from other projects. Topics: licence, BCPack BC2, attribution.
-- `BASELINE_PLAN.md`: where the code stands for Polaris cards, and pass or fail checks. Topics: RX 580, missing pieces.
-- `MEASUREMENT_PLAN.md`: the runs that are still to be made. Topics: A/B arms, metrics.
-- `FINAL_FINDINGS.md`: what the Polaris work changed and what it did not. Topics: status, wrapper settings, next steps.
-- `HANDOFF.md`: state for the next session. Topics: files touched, traps.
+- `docs/polaris/BASELINE_PLAN.md`: where the code stands for Polaris cards, and pass or fail checks. Topics: RX 580, missing pieces.
+- `docs/polaris/MEASUREMENT_PLAN.md`: the runs that are still to be made. Topics: A/B arms, metrics.
+- `docs/polaris/FINAL_FINDINGS.md`: what the Polaris work changed and what it did not. Topics: status, wrapper settings, next steps.
+- `docs/polaris/HANDOFF.md`: state for the next session. Topics: files touched, traps.
 
 ## Code
 

@@ -27,14 +27,14 @@ fn named(names: &[u8], lists: &[PathBuf], before: &[Wanted]) -> Vec<Wanted> {
         if left.is_empty() {
             break;
         }
-        for of in created::pipelines(list).unwrap_or_default() {
+        let _ = created::each_of(list, |of| {
             // (The quad mask is of no account for what does not draw.)
             for quad in [false, true].into_iter().take(1 + usize::from(of.graphics.is_some())) {
                 if let Some(at) = left.remove(&name_of(&of, quad)) {
                     found.push((at, (of.clone(), quad)));
                 }
             }
-        }
+        });
     }
     found.sort_by_key(|f| f.0);
     found.into_iter().map(|f| f.1).collect()

@@ -90,7 +90,7 @@ const NOT_HERE: &[&str] = &["repainted_textures"];
 /// shown value decides, not the running mode: set ray tracing OFF and they can be changed at
 /// once; they apply at once, but act only once ray tracing is off, which takes a start.
 const RAYS_OFF_ONLY: &[&str] =
-    &["ares", "ares_bounce", "ares_contact", "auto_quality", "light_estimate", "neutral_probe", "reflection_estimate", "fog_cap", "chroma_scrub", "mirror_light"];
+    &["ares", "ares_bounce", "ares_contact", "ares_directional", "auto_quality", "light_estimate", "neutral_probe", "reflection_estimate", "fog_cap", "chroma_scrub", "mirror_light"];
 
 /// Whether `key` is dimmed for `ray_tracing`, the Ray tracing row's value. Light estimate
 /// stays open with `SUSPECT_NATIVE_AMBIENT_RT` (`band`), which keeps it at work with rays too.
@@ -116,7 +116,7 @@ pub(super) fn rays_note(s: &super::State, key: &str) -> Option<&'static str> {
 /// readers in `suspect-gpu` read their variable again when F1 sets it
 /// (`crate::panels::f1::base::core::live`: root constants and per-draw levels, no pipeline).
 const LIVE: &[&str] =
-    &["ares", "ares_bounce", "ares_contact", "auto_quality", "shadow_lift", "light_estimate", "neutral_probe", "reflection_estimate", "fog_cap", "chroma_scrub", "mirror_light"];
+    &["ares", "ares_bounce", "ares_contact", "ares_directional", "auto_quality", "shadow_lift", "light_estimate", "neutral_probe", "reflection_estimate", "fog_cap", "chroma_scrub", "mirror_light"];
 
 /// Whether the row's value cannot be changed here ([`BASE_WAY`], [`NOT_HERE`]).
 pub(super) fn locked(key: &str) -> bool {
@@ -164,6 +164,7 @@ const VARIABLES: &[(&str, &str)] = &[
     ("ares", "SUSPECT_NATIVE_ARES"),
     ("ares_bounce", "SUSPECT_NATIVE_ARES_BOUNCE"),
     ("ares_contact", "SUSPECT_NATIVE_ARES_CONTACT"),
+    ("ares_directional", "SUSPECT_NATIVE_ARES_DIRECTIONAL"),
     ("auto_quality", "SUSPECT_NATIVE_AUTO_QUALITY"),
     ("light_estimate", "SUSPECT_NATIVE_AMBIENT"),
     ("shadow_lift", "SUSPECT_NATIVE_SHADOW_LIFT"),

@@ -809,6 +809,8 @@
         "look.start.ares_bounce.about": "Quanta luz as coisas claras enviam ao que está ao lado. Só com Ares.",
         "look.start.ares_contact.label": "Ares: sombras de contato",
         "look.start.ares_contact.about": "Quão escuros são os cantos e o chão sob as coisas. Só com Ares.",
+        "look.start.ares_directional.label": "Ares: sombreamento direcional",
+        "look.start.ares_directional.about": "Cantos e dobras recebem luz do lado aberto, não por igual, e pontos brilhantes isolados na luz refletida são atenuados. Novo e ainda não verificado no jogo. Só com Ares.",
         "look.start.auto_quality.label": "Meta de qualidade automática",
         "look.start.auto_quality.about": "Enquanto o jogo fizer menos quadros por segundo, o Ares desce um nível (nunca abaixo de Performance) e depois o sombreamento das bordas sobe um nível. Os dois voltam quando houver folga.",
         "look.start.ares.performance": "desempenho",

@@ -871,3 +871,28 @@ fn the_game_ends_when_the_device_is_gone() {
     ends_if_gone(&device, "a test's failure");
     println!("gone: goes on");
 }
+
+/// A present that fails after its list was opened, or as that closes, costs one picture: those after it are shown. (After VODKA's Hustler.)
+#[test]
+fn a_present_that_failed_half_way_is_not_the_last() {
+    let Some(gpu) = Gpu::get() else { return };
+    let textures = Arc::new(Textures::new(&gpu.device).unwrap());
+    let screen = Screen::new(&gpu.device, gpu.queue.clone(), textures.clone(), Box::new(Never), hidden, |_| Vec::new()).unwrap();
+    let object = 0x100usize;
+    let _held = texture(&gpu, &textures, object, [64, 32], 28, |x, y| x * y);
+    let present = plane(&object, 0);
+    // SAFETY: a picture of the test's, there for the calls.
+    let show = || unsafe { screen.show(1, &raw const present) };
+    show();
+    for n in 0..2 * IN_THE_AIR {
+        {
+            // What was there when it failed: an open list nobody sent.
+            let s = &mut *lock(&screen.0);
+            s.air.open(&gpu.device).unwrap_or_else(|why| panic!("after {n}: {why}"));
+        }
+        show();
+    }
+    assert_eq!(gpu.complaints(), Vec::<String>::new());
+    let s = lock(&screen.0);
+    assert_eq!(s.shown, 2 * IN_THE_AIR as u64 + 1, "{:?}", s.whys);
+}

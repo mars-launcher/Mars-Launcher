@@ -324,6 +324,21 @@ pub(crate) fn class_cone() -> bool {
 
 static LEAN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// The water reflections' second resolve over time, which [`set_water_ray_fix`] changes (`lower/water_ray.rs`).
+pub const WATER_RESOLVE: u64 = 0x9a33_a94e_2820_9a2f;
+
+static WATER_RAY_FIX: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Has [`WATER_RESOLVE`] look whether a ray counts before its fallback searches take the ray's colour, in this process: a trial
+/// (`SUSPECT_NATIVE_WATER_RAY_FIX=1`), off unless asked for.
+pub fn set_water_ray_fix(on: bool) {
+    WATER_RAY_FIX.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn water_ray_fix() -> bool {
+    WATER_RAY_FIX.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// For the programs of the native renderer's pack, in this process: [`class_cone`] unless the environment says otherwise, and the
 /// bounds of a raw view's reads shared (`bitcode::opt::more`, `share_address_bounds`): for a host whose raw views begin less than 2 GiB
 /// early, short addresses in a table's word among them (the native renderer's end at 2 GiB). The programs of Darner's own renderer stay as

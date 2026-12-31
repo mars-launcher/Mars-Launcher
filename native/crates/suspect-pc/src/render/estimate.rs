@@ -33,6 +33,8 @@ pub(crate) enum Role {
     Transparent,
     /// Gives rays of reflections that found nothing the sky's light.
     Misses,
+    /// Lights what rays of reflections hit.
+    Hits,
     /// Measures light at places of the engine's choosing.
     Measures,
     /// Makes the mask of a mirror's view from its colours.
@@ -42,7 +44,7 @@ pub(crate) enum Role {
 }
 
 /// By the sums of their programs ([`crate::render::created::hash`]).
-pub(super) const ROLES: [(u64, Role); 14] = [
+pub(super) const ROLES: [(u64, Role); 15] = [
     (0x2fc5_d11e_ce80_c884, Role::Resolves),
     (0x34fb_51b8_a031_2e82, Role::Resolves),
     (0x5053_352a_c437_0ca1, Role::Resolves),
@@ -53,6 +55,7 @@ pub(super) const ROLES: [(u64, Role); 14] = [
     (0xb7de_1a80_5fbb_ac3c, Role::Air),
     (0x0b92_2bb7_5dab_88ed, Role::Transparent),
     (0x06bb_6e72_8c7c_99bf, Role::Misses),
+    (0x130d_3d04_172e_5456, Role::Hits),
     (0xb957_ea3d_2463_8c72, Role::Measures),
     (0x12ac_f5ee_639f_2bd7, Role::MirrorColours),
     (0x61e9_8125_98bd_0254, Role::MirrorColours),
@@ -73,17 +76,31 @@ fn written(role: Role) -> Place {
         Role::Keeps => 2,
         Role::Air => 4,
         Role::Transparent | Role::Measures => 3,
+        Role::Hits => 16,
         _ => 13,
     })
 }
+/// The two other lights the program of [`Role::Resolves`] writes, packed as its first: what rough surfaces mirror, and the same for hair, skin and the
+/// like. The engine draws what smooth surfaces mirror over them afterwards. Its rays found nothing for these either: indoors they are black, and out of doors
+/// they are the whole sky, as if nothing stood in its way. Likely why who stepped through a hotel's door turned white
+/// at once (read in the programs and in captures, not yet seen gone in the game).
+const ROUGH: [Place; 2] = [(1, 19), (1, 20)];
 /// The picture's depth, for the program of [`Role::Misses`].
 const DEPTH_OF_MISSES: Place = (0, 125);
-/// What the first root constant of that program says its rays are from; from 2 on it is water, which keeps its sky.
+/// What the first root constant of that program and of [`Role::Hits`] says its rays are from; from 2 on it is water, which keeps its sky.
 const OPAQUE: u32 = 0;
 const SEEN_THROUGH: u32 = 1;
 /// The bytes of one place's light, and by how much more than the light around it is lit: with less a phone's screen is dark.
 const MEASURED: u64 = 56;
 const MEASURED_TIMES: f32 = 3.0;
+
+/// By how much more than the texels around it, or than the room, a lone reflected hit is lit at most.
+const HIT_MOST: f32 = 4.0;
+/// On unless `SUSPECT_NATIVE_REFLECTION_CALM=0`: lone hits are held down (white dots beside bright windows, `docs/PC_RENDER.md`).
+fn calm() -> bool {
+    static ASKED: OnceLock<bool> = OnceLock::new();
+    *ASKED.get_or_init(|| !std::env::var("SUSPECT_NATIVE_REFLECTION_CALM").is_ok_and(|v| matches!(v.trim(), "0" | "off")))
+}
 
 /// The player's choices, as the bits of floats.
 struct Choices {
@@ -95,6 +112,7 @@ struct Choices {
     ares: AtomicU32,
     bounce: AtomicU32,
     contact: AtomicU32,
+    directed: AtomicU32,
     /// [`governor`]: the frames a second wanted; 0: none.
     auto: AtomicU32,
 }
@@ -107,6 +125,7 @@ static CHOICES: Choices = Choices {
     ares: AtomicU32::new(ARES.to_bits()),
     bounce: AtomicU32::new(1f32.to_bits()),
     contact: AtomicU32::new(1.5f32.to_bits()),
+    directed: AtomicU32::new(0),
     auto: AtomicU32::new(0),
 };
 /// The tier of [`ares`] nobody chose: balanced.
@@ -120,9 +139,10 @@ pub(crate) fn set(of: Light, value: Option<f64>) {
         Light::Reflections => (&CHOICES.reflections, 1.0, 1.0),
         Light::Air => (&CHOICES.air, 1.0, 16.0),
         Light::Mirror => (&CHOICES.mirror, 1.0, 16.0),
-        Light::Ares => (&CHOICES.ares, ARES, 3.0),
+        Light::Ares => (&CHOICES.ares, ARES, 4.0),
         Light::Bounce => (&CHOICES.bounce, 1.0, 2.0),
         Light::Contact => (&CHOICES.contact, 1.5, 1.5),
+        Light::Directed => (&CHOICES.directed, 0.0, 1.0),
         Light::Auto => (&CHOICES.auto, 0.0, 240.0),
         _ => return,
     };
@@ -147,17 +167,19 @@ pub(super) struct Wanted {
     pub(super) ares: f32,
     pub(super) bounce: f32,
     pub(super) contact: f32,
+    /// Above 0: the light around comes from the side a place is open to.
+    pub(super) directed: f32,
 }
 
 impl Wanted {
     fn ares(&self) -> ares::Wanted {
-        ares::Wanted { tier: Tier::of(self.ares.into()), share: self.share, bounce: self.bounce, contact: self.contact }
+        ares::Wanted { tier: Tier::of(self.ares.into()), share: self.share, bounce: self.bounce, contact: self.contact, directed: self.directed > 0.0 }
     }
 
     pub(super) fn now() -> Wanted {
         let of = |v: &AtomicU32| f32::from_bits(v.load(Relaxed));
         let c = &CHOICES;
-        Wanted { share: of(&c.share), neutral: of(&c.neutral), reflections: of(&c.reflections), air: of(&c.air), mirror: of(&c.mirror), ares: of(&c.ares), bounce: of(&c.bounce), contact: of(&c.contact) }
+        Wanted { share: of(&c.share), neutral: of(&c.neutral), reflections: of(&c.reflections), air: of(&c.air), mirror: of(&c.mirror), ares: of(&c.ares), bounce: of(&c.bounce), contact: of(&c.contact), directed: of(&c.directed) }
     }
 
     /// Whether anything of ours follows the engine's program.
@@ -167,6 +189,8 @@ impl Wanted {
             Role::Keeps => self.share > 0.0 || self.reflections > 0.0,
             Role::Air => self.share > 0.0 && self.air > 0.0,
             Role::Misses => self.reflections > 0.0,
+            // (Whatever is chosen for reflections: the engine lights its hits either way. The room's light has to be known.)
+            Role::Hits => calm() && (self.share > 0.0 || self.reflections > 0.0),
             Role::MirrorColours | Role::MirrorSky => self.share > 0.0 && self.mirror > 0.0,
         }
     }
@@ -187,8 +211,9 @@ enum Part {
     Neutral,
     Nothing,
     Measured,
+    LoneHits,
 }
-const CODE: [&[u8]; 12] = [
+const CODE: [&[u8]; 13] = [
     include_bytes!("../../shaders/estimate_keep.dxil"),
     include_bytes!("../../shaders/estimate_mean.dxil"),
     include_bytes!("../../shaders/estimate_place.dxil"),
@@ -201,6 +226,7 @@ const CODE: [&[u8]; 12] = [
     include_bytes!("../../shaders/estimate_neutral.dxil"),
     include_bytes!("../../shaders/estimate_nothing.dxil"),
     include_bytes!("../../shaders/estimate_measured.dxil"),
+    include_bytes!("../../shaders/estimate_lone_hits.dxil"),
 ];
 const CORNER: &[u8] = include_bytes!("../../shaders/estimate_corner.dxil");
 const MIRROR: &[u8] = include_bytes!("../../shaders/estimate_mirror.dxil");
@@ -354,6 +380,14 @@ impl Seen {
     }
 }
 
+#[cfg(test)]
+impl Estimate {
+    /// The buffer of the cells, once there is one.
+    pub(super) fn cells(&self) -> Option<ID3D12Resource> {
+        Some(self.passes.get()?.as_ref()?.cells.clone())
+    }
+}
+
 impl super::Renderer {
     /// Whether Ares lights the pictures now, and its milliseconds on the card a frame ([`crate::render::figures`]).
     pub(in crate::render) fn ares_now(&self) -> (bool, Option<f32>) {
@@ -488,7 +522,12 @@ impl Recorder {
     pub(super) unsafe fn follow(&mut self, list: &ID3D12GraphicsCommandList7, pipe: Pipe, plan: &Plan, role: Role) {
         const GATHERED: [(Part, [u32; 2], u32); 3] = [(Part::Place, [8, 9], 1), (Part::Gather, [5, 90], 1), (Part::GatherMore, [450, 1], 1)];
         let wanted = Wanted::now();
-        if !wanted.follows(role) || role == Role::Misses && ctx!(self, pipe.values().1, u32) > SEEN_THROUGH {
+        let most = match role {
+            Role::Misses => SEEN_THROUGH,
+            Role::Hits => OPAQUE,
+            _ => u32::MAX,
+        };
+        if !wanted.follows(role) || most != u32::MAX && ctx!(self, pipe.values().1, u32) > most {
             return;
         }
         // SAFETY: the caller's.
@@ -513,10 +552,16 @@ impl Recorder {
                     let Some(depth) = self.read_by(1, &roots, plan, |s| s.shows_depth(false) && s.size() == size) else {
                         return self.r.why("light estimate: no depth of the picture's size where the engine resolves its light");
                     };
+                    // (Looked up before our passes: they take the tables' state.)
+                    let rough = ROUGH.map(|place| {
+                        let there = if wanted.reflections > 0.0 { self.seen(1, &roots, place) } else { None };
+                        there.filter(|i| pc_format(i.tex.title.format) == format && !i.tex.title.volume() && i.size() == size && i.object != image.object)
+                    });
                     self.run_passes(list, &image, depth.slot, [wanted.share, 0.0], size, &GATHERED);
                     if !self.light_near(list, pipe, plan, (&depth, &image), size, &wanted) {
                         self.run_passes(list, &image, depth.slot, [wanted.share, 0.0], size, &[(Part::Raise, groups, 1)]);
                     }
+                    self.light_rough(list, &rough, depth.slot, size, &wanted);
                 }
                 Role::Keeps => {
                     self.run_passes(list, &image, image.slot, [wanted.share, 0.0], size, &[(Part::Keep, [64, 36], 1), (Part::Mean, [1, 1], 1)]);
@@ -534,6 +579,7 @@ impl Recorder {
                     let deep = image.tex.title.depth.div_ceil(2);
                     self.run_passes(list, &image, image.slot, [wanted.share, most], size, &[(Part::Air, groups, deep)]);
                 }
+                Role::Hits => self.run_passes(list, &image, image.slot, [HIT_MOST, 0.0], size, &[(Part::LoneHits, groups, 1)]),
                 _ => {
                     // (Its picture is half the scene's.)
                     let twice = |s: &Seen| s.shows_depth(true) && (0..2).all(|i| s.size()[i].abs_diff(2 * size[i]) <= 1);
@@ -551,6 +597,26 @@ impl Recorder {
                 }
             }
             self.say_once(role, size, wanted.share);
+        }
+    }
+
+    /// The estimate in what rough surfaces mirror ([`ROUGH`]), while the player wants it in reflections.
+    unsafe fn light_rough(&mut self, list: &ID3D12GraphicsCommandList7, rough: &[Option<Seen>; 2], depth: u32, size: [u32; 2], wanted: &Wanted) {
+        if wanted.reflections <= 0.0 {
+            return;
+        }
+        for image in rough {
+            let Some(image) = image else {
+                self.r.why("light estimate: no picture of what rough surfaces mirror where the engine resolves its light");
+                continue;
+            };
+            let parts = [(Part::Raise, size.map(|s| s.div_ceil(8)), 1)];
+            // SAFETY: the caller's.
+            unsafe { self.run_passes(list, image, depth, [wanted.share * wanted.reflections, 0.0], size, &parts) };
+        }
+        static SAID: AtomicBool = AtomicBool::new(false);
+        if rough.iter().all(Option::is_some) && !SAID.swap(true, Relaxed) {
+            tracing::info!("light estimate: rough surfaces mirror the light around, not the open sky (reflection_estimate off: as the engine has it)");
         }
     }
 
@@ -576,9 +642,9 @@ impl Recorder {
             Ok(()) => {
                 self.forget_state(1);
                 static SAID: AtomicU32 = AtomicU32::new(0);
-                let now = 1 + wanted.tier as u32;
+                let now = 1 + wanted.tier as u32 + if wanted.directed { 16 } else { 0 };
                 if SAID.swap(now, Relaxed) != now {
-                    tracing::info!("Ares: {:?}, {}x{}, {} MiB", wanted.tier, size[0], size[1], ares::bytes_for(size) >> 20);
+                    tracing::info!("Ares: {:?}{}, {}x{}, {} MiB", wanted.tier, if wanted.directed { ", directional shade" } else { "" }, size[0], size[1], ares::bytes_for(size, wanted.directed) >> 20);
                 }
                 true
             }

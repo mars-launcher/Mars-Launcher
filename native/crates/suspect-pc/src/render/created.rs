@@ -7,6 +7,8 @@
 //! type (u32, the numbers of a pipeline state stream of D3D12), a length (u32) and its bytes as the engine passed them, without the
 //! type in front and with the padding behind. Only the vertex layout is written out, because the engine's has pointers: the number of
 //! elements (u32), for each the name behind its length and six words.
+use std::fs::File;
+use std::io::{BufReader, Read};
 use std::path::Path;
 
 use windows::Win32::Graphics::Direct3D12::*;
@@ -195,20 +197,47 @@ pub(crate) fn plain() -> Graphics {
 
 /// Every pipeline of the list at `path`. (The last one may have been cut short by the end of the run that wrote it: then it is left out.)
 pub(crate) fn pipelines(path: &Path) -> Result<Vec<Pipeline>, String> {
-    let data = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    list(&data).map(|l| l.0)
+    let mut all = Vec::new();
+    each_of(path, |p| all.push(p))?;
+    Ok(all)
 }
 
-/// The pipelines of a list, and how many of its bytes are whole.
-pub(super) fn list(data: &[u8]) -> Result<(Vec<Pipeline>, usize), String> {
-    let mut r = Reader(data.strip_prefix(TAG).ok_or("not a list of pipelines")?);
-    let (mut out, mut whole) = (Vec::new(), TAG.len());
-    while !r.0.is_empty() {
-        let Ok(record) = r.word().and_then(|len| r.take(len as usize)) else { break };
-        out.push(pipeline(record).map_err(|e| format!("pipeline {}: {e}", out.len()))?);
+/// The same, one at a time ([`each`]). Only what the list has now: what is written to it meanwhile is not read.
+pub(super) fn each_of(path: &Path, shows: impl FnMut(Pipeline)) -> Result<(), String> {
+    let of = |e: std::io::Error| format!("{}: {e}", path.display());
+    let file = File::open(path).map_err(of)?;
+    let len = file.metadata().map_err(of)?.len();
+    each(file.take(len), shows).map_err(of)?.map(drop)
+}
+
+/// Hands over every pipeline of a list as it is read, so that neither the file nor all its pipelines are in memory at once (the list of a long play
+/// has some 60 MB). `Ok(Ok(bytes))`: so many of it are whole. `Ok(Err)`: it is no list, or one in it makes no sense; those before it were handed
+/// over already. `Err`: it could not be read.
+pub(super) fn each(from: impl Read, mut shows: impl FnMut(Pipeline)) -> std::io::Result<Result<usize, String>> {
+    let mut from = BufReader::with_capacity(64 << 10, from);
+    let mut record = Vec::new();
+    // Whether so many bytes were still there; they are in `record`.
+    let mut next = |bytes: u64, record: &mut Vec<u8>| -> std::io::Result<bool> {
+        record.clear();
+        Ok(Read::by_ref(&mut from).take(bytes).read_to_end(record)? as u64 == bytes)
+    };
+    if !next(TAG.len() as u64, &mut record)? || record != TAG {
+        return Ok(Err("not a list of pipelines".to_owned()));
+    }
+    let (mut count, mut whole) = (0, TAG.len());
+    while next(4, &mut record)? {
+        let len = u32::from_le_bytes(record[..4].try_into().expect("four bytes"));
+        if !next(u64::from(len), &mut record)? {
+            break;
+        }
+        match pipeline(&record) {
+            Ok(p) => shows(p),
+            Err(why) => return Ok(Err(format!("pipeline {count}: {why}"))),
+        }
+        count += 1;
         whole += 4 + record.len();
     }
-    Ok((out, whole))
+    Ok(Ok(whole))
 }
 
 /// The pipeline one of the list's records describes (what stands behind its length).
@@ -303,6 +332,30 @@ impl<'a> Reader<'a> {
     fn word(&mut self) -> Result<u32, String> {
         Ok(u32::from_le_bytes(self.take(4)?.try_into().expect("four bytes")))
     }
+}
+
+#[test]
+fn a_list_read_one_at_a_time_says_how_much_of_it_is_whole() {
+    let record = |hash: u64| {
+        let mut record = vec![1, COMPUTE];
+        record.extend(hash.to_le_bytes());
+        record.push(0);
+        [&(record.len() as u32).to_le_bytes()[..], &record].concat()
+    };
+    let read = |file: &[u8]| {
+        let mut shown = Vec::new();
+        let said = each(file, |p| shown.extend(p.compute)).unwrap();
+        (shown, said)
+    };
+    let two = [&TAG[..], &record(7), &record(8)].concat();
+    assert_eq!(read(&two), (vec![7, 8], Ok(two.len())));
+    assert_eq!(read(&two[..two.len() - 1]), (vec![7], Ok(two.len() - record(8).len())));
+    // A length that no file has: nothing is made room for in advance.
+    assert_eq!(read(&[&two[..], &u32::MAX.to_le_bytes()].concat()), (vec![7, 8], Ok(two.len())));
+    // One that makes no sense: those before it were shown, and the list counts as none.
+    let (shown, said) = read(&[&two[..], &1u32.to_le_bytes(), &[1]].concat());
+    assert!(shown == [7, 8] && said.is_err_and(|why| why.starts_with("pipeline 2: ")));
+    assert_eq!(read(b"VICP"), (vec![], Err("not a list of pipelines".to_owned())));
 }
 
 #[test]

@@ -216,7 +216,15 @@ fn native(game: &Path, console: Option<crate::Console>, beside: &Path, folder: &
     {
         crate::title::fit_to_monitor(&settings, console);
     }
+    // NoExcuse's frame generation: its folder is the game's FSR folder for this start, if it was chosen and set up.
+    let noexcuse = crate::title::settings_file(game)
+        .and_then(|file| suspect_hle::settings::layer_value(&file, "fsr_fg_model"))
+        .filter(|model| model == "noexcuse")
+        .and_then(|_| crate::mars::noexcuse::ready(&home));
     let around = |run: &mut Command| -> Result<()> {
+        if let Some(folder) = &noexcuse {
+            run.env("SUSPECT_NATIVE_FSR_PATH", folder);
+        }
         run.current_dir(folder)
             .env("SUSPECT_NATIVE_GAME_DIR", game.parent().context("the game's folder")?)
             .envs(folders([&config.data_dir, &config.cache_dir], suspect_core::folders::outside))

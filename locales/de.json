@@ -813,6 +813,8 @@
         "look.start.ares_bounce.about": "Wie viel Licht helle Dinge an das abgeben, was neben ihnen steht. Nur mit Ares.",
         "look.start.ares_contact.label": "Ares: Kontaktschatten",
         "look.start.ares_contact.about": "Wie dunkel Ecken und der Boden unter Dingen sind. Nur mit Ares.",
+        "look.start.ares_directional.label": "Ares: gerichtete Schatten",
+        "look.start.ares_directional.about": "Ecken und Falten bekommen ihr Licht von der offenen Seite statt gleichmäßig, und einzelne helle Punkte im abgestrahlten Licht werden gedämpft. Neu und noch nicht im Spiel geprüft. Nur mit Ares.",
         "look.start.auto_quality.label": "Ziel für Auto-Qualität",
         "look.start.auto_quality.about": "Solange das Spiel weniger Bilder pro Sekunde macht, geht Ares eine Stufe herunter (nie unter „Performance“), danach das Randshading eine Stufe hoch. Beides kommt zurück, wenn Luft ist.",
         "look.start.ares.performance": "Leistung",

@@ -8,7 +8,8 @@ use super::super::testgpu::{Gpu, committed};
 use super::*;
 
 const EYE: Eye = Eye { axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], at: [0.0, 1.6, 0.0], scale: [1.25, 2.2222], near: 0.1, bias: 0.0, moved: [0.0; 2] };
-const AT_ITS_BEST: Wanted = Wanted { tier: Tier::Quality, share: 1.0, bounce: 1.0, contact: 1.0 };
+const AT_ITS_BEST: Wanted = Wanted { tier: Tier::Quality, share: 1.0, bounce: 1.0, contact: 1.0, directed: false };
+const DIRECTED: Wanted = Wanted { directed: true, ..AT_ITS_BEST };
 
 // ---- What needs no card -------------------------------------------------------------------------------------------------------------------
 
@@ -68,6 +69,18 @@ fn where_a_point_was_before() {
     let rows = to_before(&now, &EYE);
     let was = rows.map(|r| r[0] * -1.0 + r[1] * 0.0 + r[2] * 9.0 + r[3]);
     assert!(was.iter().zip([0.0, 0.0, 10.0]).all(|(a, b)| (a - b).abs() < 1e-5), "{was:?}");
+}
+
+/// Which way a point is open lies behind all that was there before, so that memory without it is as it was.
+#[test]
+fn only_directional_shade_takes_more_memory() {
+    let size = [1707, 960];
+    assert_eq!(bytes_for(size, false), 107 * 60 * 64 * 12 * 4);
+    assert_eq!(bytes_for(size, true) * 3, bytes_for(size, false) * 4);
+    // And without it the programs are those of before.
+    let same = |a: &[&[u8]; 6], b: &[&[u8]; 6]| [0, 1, 2, 3, 4, 5].map(|i| a[i] == b[i]);
+    assert_eq!(same(&CODE, &CODE_DIRECTED), [true, false, false, false, false, true]);
+    assert_eq!(same(&CODE_32, &CODE_DIRECTED_32), [true, false, false, false, false, true]);
 }
 
 /// The words of `estimate.hlsl` for what both use of its memory are the same here.
@@ -196,6 +209,13 @@ impl Stage {
         points[3 * POINTS] = [1.0, 0.0, 0.0, 0.0];
         let own = 3 * POINTS + 1 + 9 * POINTS;
         points[own..own + POINTS].fill([5.0, 0.0, 0.0, 0.0]);
+        self.gpu.write_buffer(&self.points, 0, bytes(&points));
+    }
+
+    /// As [`Self::around`] with 1 and 1, but more of it comes from one side: `from` is how much more (x to the right, y up, z away).
+    fn around_from(&self, from: [f32; 3]) {
+        self.around(1.0, 1.0);
+        let points = vec![[from[0], from[1], from[2], 1.0]; 3 * POINTS];
         self.gpu.write_buffer(&self.points, 0, bytes(&points));
     }
 
@@ -392,6 +412,68 @@ fn a_red_wall_tints_the_floor_before_it() {
     assert!((without[0] / without[1] - 1.0).abs() < 0.02, "{without:?}");
 }
 
+/// Before a black wall the floor is open to the eye's side only. With directional shade it has more of a light that comes from there and less of one that
+/// comes from behind the wall; without, it has as much of either.
+#[test]
+fn a_covered_place_has_the_light_of_its_open_side() {
+    let Some(mut s) = Stage::new([320, 180]) else { return };
+    let room = with_wall([0.0; 3]);
+    let mut corner = |z: f32, wanted: Wanted| {
+        s.around_from([0.0, 0.0, z]);
+        (0..12).for_each(|_| s.show(&room, EYE, wanted));
+        s.mean(0.2..0.8, JUST_BEFORE_THE_WALL)[1]
+    };
+    let [open, walled] = [-0.5, 0.5].map(|z| corner(z, AT_ITS_BEST));
+    assert!((open / walled - 1.0).abs() < 0.05, "{open} and {walled} without");
+    let [open_directed, walled_directed] = [-0.5, 0.5].map(|z| corner(z, DIRECTED));
+    println!("without {open} and {walled}, with {open_directed} and {walled_directed}");
+    assert!(open_directed > open * 1.05 && walled_directed < walled * 0.95, "{open_directed} of {open}, {walled_directed} of {walled}");
+    // With no shade wanted there is no side to it either.
+    let [open, walled] = [-0.5, 0.5].map(|z| corner(z, Wanted { contact: 0.0, ..DIRECTED }));
+    assert!((open / walled - 1.0).abs() < 0.05, "{open} and {walled} without shade");
+}
+
+/// Where nothing is covered, and where the light is the same from everywhere, directional shade changes nothing.
+#[test]
+fn directional_shade_leaves_open_places_and_even_light_alone() {
+    let Some(mut s) = Stage::new([320, 180]) else { return };
+    let mut open = |wanted: Wanted| {
+        s.around_from([0.0, 0.3, 0.3]);
+        (0..6).for_each(|_| s.show(&floor, EYE, wanted));
+        s.mean(0.1..0.9, 0.6..0.9)[1]
+    };
+    let (without, with) = (open(AT_ITS_BEST), open(DIRECTED));
+    assert!((with / without - 1.0).abs() < 0.03, "{with}, and {without} without");
+    s.around(1.0, 1.0);
+    let dark = with_wall([0.0; 3]);
+    let mut corner = |wanted: Wanted| {
+        (0..12).for_each(|_| s.show(&dark, EYE, wanted));
+        s.mean(0.2..0.8, JUST_BEFORE_THE_WALL)[1]
+    };
+    let (without, with) = (corner(AT_ITS_BEST), corner(DIRECTED));
+    assert!((with / without - 1.0).abs() < 0.03, "{with}, and {without} without");
+    assert!(s.gpu.complaints().is_empty());
+}
+
+/// Switched on and off as one plays: nothing of one is taken for the other's, and the light comes to rest.
+#[test]
+fn directional_shade_can_be_switched_while_it_runs() {
+    let Some(mut s) = Stage::new([321, 181]) else { return };
+    s.around_from([0.0, 0.0, -0.5]);
+    let room = with_wall([0.5; 3]);
+    for wanted in [AT_ITS_BEST, DIRECTED, AT_ITS_BEST, DIRECTED] {
+        // (The camera turns: which way a place was open then has to be turned with it.)
+        for i in 0..6 {
+            let (sin, cos) = (0.02 * i as f32).sin_cos();
+            s.show(&room, Eye { axes: [[cos, 0.0, -sin], [0.0, 1.0, 0.0], [sin, 0.0, cos]], ..EYE }, wanted);
+        }
+        let all = s.light();
+        assert!(all.iter().flatten().all(|v| v.is_finite() && *v > 0.05 && *v < 4.0), "{wanted:?}: {:?}", all.iter().find(|p| p.iter().any(|v| !(*v > 0.05 && *v < 4.0))));
+    }
+    // (What the first one needs is less, so the memory of the second does for all that follow.)
+    assert_eq!(s.ares.memory.lock().unwrap().all.len(), 2);
+}
+
 /// How much the pixels of a part change from one frame to the next, as a share of their light.
 fn flicker(a: &[[f32; 3]], b: &[[f32; 3]]) -> f32 {
     let green = |of: &[[f32; 3]]| of.iter().map(|p| p[1]).sum::<f32>();
@@ -540,7 +622,7 @@ fn how_long_it_takes() {
             // (A card that has little to do slows its clock down: it is kept at work before and while it is measured.)
             let mut all: Vec<f64> = (0..12).map(|_| timed(&mut s, wanted)).skip(4).collect();
             all.sort_by(f64::total_cmp);
-            println!("{}x{} {tier:?}: {:.2} ms a frame ({:.2} to {:.2}), {} MB", size[0], size[1], all[4], all[0], all[7], bytes_for(size) >> 20);
+            println!("{}x{} {tier:?}: {:.2} ms a frame ({:.2} to {:.2}), {} MB", size[0], size[1], all[4], all[0], all[7], bytes_for(size, false) >> 20);
         }
     }
 }

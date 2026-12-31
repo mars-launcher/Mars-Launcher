@@ -44,6 +44,9 @@ const RESERVE: u64 = 1 << 30;
 const PLENTY: u64 = 12 << 30;
 /// The same if Windows does not say how much there is: bytes of such textures.
 const UNTOLD: u64 = 1 << 30;
+/// At the most so many bytes of textures nobody shows stay, however much room the card has, unless the player says otherwise ([`kept_most`]). (Without
+/// this one long run had 4915 MiB of them.)
+const KEPT_MOST: u64 = 1 << 30;
 /// Memory for reads that is kept for the next ones, in blocks of two to the power of so much and more. (Darner keeps 96 MiB.)
 const BLOCKS: usize = 32 << 20;
 const LEAST: u32 = 12;
@@ -64,6 +67,20 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 fn late_files() -> Duration {
     static LATE: OnceLock<Duration> = OnceLock::new();
     *LATE.get_or_init(|| Duration::from_millis(std::env::var("SUSPECT_NATIVE_PC_RENDER_LATE_FILES").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0)))
+}
+
+/// The most bytes of textures nobody shows, from what `SUSPECT_NATIVE_PC_RENDER_KEPT_MIB` says: so many MiB (`0`: none stay), `off`: no limit but
+/// the card's room. Anything else is as if nothing was said.
+fn kept_cap(said: Option<&str>) -> u64 {
+    match said.map(str::trim) {
+        Some(said) if said.eq_ignore_ascii_case("off") => u64::MAX,
+        said => said.and_then(|mib| mib.parse::<u64>().ok()).map_or(KEPT_MOST, |mib| mib.saturating_mul(1 << 20)),
+    }
+}
+
+fn kept_most() -> u64 {
+    static MOST: OnceLock<u64> = OnceLock::new();
+    *MOST.get_or_init(|| kept_cap(std::env::var("SUSPECT_NATIVE_PC_RENDER_KEPT_MIB").ok().as_deref()))
 }
 
 /// A texture of the files as a view shows it.
@@ -1229,7 +1246,7 @@ impl Files {
             let others = used.saturating_sub(spare + kept);
             super::limit::idle(budget, reserve(budget, crate::profile::limits().idle_leaves).max(crate::rage::leaves(budget)), others + beside, kept)
         });
-        let most = most.min(promise::may_stay(kept, spare));
+        let most = most.min(promise::may_stay(kept, spare)).min(kept_most());
         let gone = books.store.trim(most);
         self.counts.trimmed.fetch_add(gone, Relaxed);
     }

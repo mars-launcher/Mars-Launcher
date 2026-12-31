@@ -809,6 +809,8 @@
         "look.start.ares_bounce.about": "Kolik světla světlé věci předávají tomu, co stojí vedle. Jen s Ares.",
         "look.start.ares_contact.label": "Ares: kontaktní stíny",
         "look.start.ares_contact.about": "Jak tmavé jsou kouty a zem pod věcmi. Jen s Ares.",
+        "look.start.ares_directional.label": "Ares: směrové stínování",
+        "look.start.ares_directional.about": "Kouty a záhyby berou světlo z otevřené strany, ne rovnoměrně, a osamocené jasné body v odraženém světle se tlumí. Nové a ve hře zatím neověřené. Jen s Ares.",
         "look.start.auto_quality.label": "Cíl automatické kvality",
         "look.start.auto_quality.about": "Dokud hra dělá méně snímků za sekundu, Ares jde o úroveň níž (nikdy pod Performance) a potom stínování okrajů o úroveň výš. Obojí se vrátí, až bude rezerva.",
         "look.start.ares.performance": "výkon",

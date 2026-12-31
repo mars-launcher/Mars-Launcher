@@ -18,6 +18,7 @@ extern crate alloc;
 #[cfg(not(test))]
 extern crate truekeys_host as host;
 
+pub mod active;
 mod camera;
 #[cfg_attr(test, allow(dead_code))]
 mod config;

@@ -9,6 +9,10 @@
 // The way of noting: "Screen Space Indirect Lighting with Visibility Bitmask" (Therrien, Levesque, Gilet 2023); the weight of the parts: "Practical
 // Realtime Strategies for Accurate Indirect Occlusion" (Jimenez and others 2016). Written anew here. Nothing newer than shader model 6.0 is used,
 // but for the size of the waves where that is asked for. No program here asks which lane it is, so the size changes the speed and not the picture.
+//
+// With `-D DIRECTED` (`ares_directional`, off as delivered; entries ares_trace, ares_settle, ares_smooth and ares_raise, into <entry>_directed.dxil and
+// <entry>_directed_32.dxil) it also keeps which way a point is open, and the light around comes from there: a place beside a wall loses the light of the
+// wall's side and not that of the other. Without it these programs are what they were, instruction for instruction.
 #ifdef LANES
 #define WAVES [WaveSize(LANES)]
 #else
@@ -63,6 +67,10 @@ RWByteAddressBuffer memory : register(u3);
 #define SENDS (3 * ALL)
 #define KEPT(side) ((4 + 2 * (side)) * ALL)
 #define WORK(side) ((8 + 2 * (side)) * ALL)
+#ifdef DIRECTED
+// Behind all that, one word each, in the same order as those of the light: which way it is open (`Lit::bent`).
+#define BENT(place) ((place) / 2 + 10 * ALL)
+#endif
 
 static const float3 LUMA = float3(0.2126, 0.7152, 0.0722);
 static const float PI = 3.14159265;
@@ -100,17 +108,40 @@ float3 sound(float3 c) {
     return float3(isfinite(c.x) ? max(c.x, 0.0) : 0.0, isfinite(c.y) ? max(c.y, 0.0) : 0.0, isfinite(c.z) ? max(c.z, 0.0) : 0.0);
 }
 
-struct Lit { float3 light; float open; uint frames; };
+#ifdef DIRECTED
+// Each part from -2 to 2, in 11, 11 and 10 bits; nought is nought.
+uint pack_bent(float3 v) {
+    v = float3(isfinite(v.x) ? v.x : 0.0, isfinite(v.y) ? v.y : 0.0, isfinite(v.z) ? v.z : 0.0);
+    int3 i = int3(round(clamp(v * 0.5, -1.0, 1.0) * float3(1023.0, 1023.0, 511.0)));
+    return (uint(i.x) & 2047) | (uint(i.y) & 2047) << 11 | uint(i.z) << 22;
+}
+float3 unpack_bent(uint v) { return float3(int(v << 21) >> 21, int(v << 10) >> 21, int(v) >> 22) * 2.0 / float3(1023.0, 1023.0, 511.0); }
+#endif
+
+struct Lit {
+    float3 light; float open; uint frames;
+#ifdef DIRECTED
+    // For each covered part of the half sphere, the way the surface faces less 1.5 times the way to that part. (The mean way of a half sphere, each part by
+    // the light it gives, is 2/3 long.) So it is nought in the open, and through `open` it is by how much the mean open way is off the surface's.
+    float3 bent;
+#endif
+};
 Lit lit_at(uint place, int2 p) {
     uint2 v = memory.Load2((place + 2 * at(p)) * 4);
     Lit l;
     l.light = unpack(v.x);
     l.open = float(v.y & 0xffff) / 65535.0;
     l.frames = v.y >> 16 & 255;
+#ifdef DIRECTED
+    l.bent = unpack_bent(memory.Load((BENT(place) + at(p)) * 4));
+#endif
     return l;
 }
 void put_lit(uint place, int2 p, Lit l) {
     memory.Store2((place + 2 * at(p)) * 4, uint2(pack(sound(l.light)), uint(saturate(l.open) * 65535.0 + 0.5) | l.frames << 16));
+#ifdef DIRECTED
+    memory.Store((BENT(place) + at(p)) * 4, pack_bent(l.bent));
+#endif
 }
 
 // Which way a surface faces, in 15 bits each, and in the last two which of the four pixels the point is.
@@ -222,6 +253,10 @@ void ares_trace(uint3 id : SV_DispatchThreadID) {
     found.light = 0.0;
     found.open = 1.0;
     found.frames = 1;
+#ifdef DIRECTED
+    found.bent = 0.0;
+    float3 bent = 0.0;
+#endif
     // So many points are as wide as it looks. In the distance that is nothing.
     float span = min(reach * scale.y * 0.5 * float(small.y) / c.z, 0.8 * float(small.y));
     if (c.z >= SKY || span < 1.5) {
@@ -267,6 +302,10 @@ void ares_trace(uint3 id : SV_DispatchThreadID) {
             // One surface goes from the last place to this one if it is not much farther away or nearer than it lies beside it.
             float3 between = d - last[i & 1];
             bool joined = abs(between.z) < length(between.xy) + THICK;
+#ifdef DIRECTED
+            // Where the part that ends here began: at the last place, or at first along the surface.
+            float3 began = dot(last[i & 1], last[i & 1]) > 0.0 ? last[i & 1] : d - n * dot(d, n);
+#endif
             last[i & 1] = d;
             // What is near the end of the reach fades, so that nothing jumps in or out.
             float fades = saturate(2.0 - 2.0 * dd / (reach * reach));
@@ -288,6 +327,12 @@ void ares_trace(uint3 id : SV_DispatchThreadID) {
             uint fresh = bits & ~covered;
             covered |= bits;
             if (fresh != 0) light_sum += weight * float(countbits(fresh)) / 32.0 * sent(q, o, held);
+#ifdef DIRECTED
+            float3 to = d / sqrt(dd + 1e-8);
+            if (joined) to += began / sqrt(dot(began, began) + 1e-8);
+            to /= sqrt(dot(to, to) + 1e-8);
+            bent += weight * float(countbits(fresh)) / 32.0 * (n - 1.5 * to);
+#endif
         }
         whole += weight;
         open += weight * (1.0 - float(countbits(covered)) / 32.0);
@@ -295,6 +340,9 @@ void ares_trace(uint3 id : SV_DispatchThreadID) {
     if (whole > 0.0) {
         found.light = light_sum / whole;
         found.open = open / whole;
+#ifdef DIRECTED
+        found.bent = bent / whole;
+#endif
     }
     put_lit(WORK(0), p, found);
 }
@@ -319,6 +367,9 @@ void ares_settle(uint3 id : SV_DispatchThreadID) {
     float2 f = g - float2(g0);
     float3 was = 0.0;
     float open = 0.0, frames = 0.0, sum = 0.0;
+#ifdef DIRECTED
+    float3 bent = 0.0;
+#endif
     if (within(b.xy)) {
         for (int k = 0; k < 4; k++) {
             int2 q = g0 + int2(k & 1, k >> 1);
@@ -329,6 +380,9 @@ void ares_settle(uint3 id : SV_DispatchThreadID) {
             float w = (k & 1 ? f.x : 1.0 - f.x) * (k >> 1 ? f.y : 1.0 - f.y);
             was += w * one.light;
             open += w * one.open;
+#ifdef DIRECTED
+            bent += w * one.bent;
+#endif
             frames += w * float(one.frames);
             sum += w;
         }
@@ -342,17 +396,36 @@ void ares_settle(uint3 id : SV_DispatchThreadID) {
     frames /= sum;
     // What is around the point now says how far off the light of before may be: with a door opened, or a lamp put out, it follows at once.
     float4 mean = 0.0, square = 0.0;
+#ifdef DIRECTED
+    bent /= sum;
+    // The camera may have turned: from the view of then to that of now.
+    bent = bent.x * back_x.xyz + bent.y * back_y.xyz + bent.z * back_z.xyz;
+    float3 bent_mean = 0.0, bent_square = 0.0;
+    float brightest = 0.0;
+#endif
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
         Lit one = lit_at(WORK(0), p + int2(x, y));
         float4 v = float4(one.light, one.open);
         mean += v;
         square += v * v;
+#ifdef DIRECTED
+        bent_mean += one.bent;
+        bent_square += one.bent * one.bent;
+        if (x != 0 || y != 0) brightest = max(brightest, dot(one.light, LUMA));
+#endif
     }
     mean /= 9.0;
     float4 room = 1.5 * sqrt(max(square / 9.0 - mean * mean, 0.0)) + 0.05 * mean + 0.01 * float4(LUMA.yyy * mean.y, 1.0);
     float4 kept = clamp(float4(was, open), mean - room, mean + room);
     now.frames = uint(min(frames + 1.0, float(most)) + 0.5);
     float share = 1.0 / float(max(now.frames, 1u));
+#ifdef DIRECTED
+    bent_mean /= 9.0;
+    float3 bent_room = 1.5 * sqrt(max(bent_square / 9.0 - bent_mean * bent_mean, 0.0)) + 0.05;
+    now.bent = lerp(clamp(bent, bent_mean - bent_room, bent_mean + bent_room), now.bent, share);
+    // A glint: one line met a lamp, and none of the points beside this one did. It would stay for as many frames as are kept.
+    now.light /= max(1.0, dot(now.light, LUMA) / (1.5 * brightest + 0.02 * dot(sound(cells[CELLS].rgb), LUMA) + 1e-6));
+#endif
     now.light = lerp(kept.rgb, now.light, share);
     now.open = lerp(kept.a, now.open, share);
     put_lit(KEPT(turn), p, now);
@@ -380,6 +453,9 @@ void ares_smooth(uint3 id : SV_DispatchThreadID) {
     float soft = middle.frames >= 6 ? 0.6 : 1.0;
     float4 all = float4(middle.light, middle.open);
     float sum = 1.0;
+#ifdef DIRECTED
+    float3 bent = middle.bent;
+#endif
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
         if (x == 0 && y == 0) continue;
         int2 q = p + int2(x, y) * int(spread);
@@ -390,10 +466,16 @@ void ares_smooth(uint3 id : SV_DispatchThreadID) {
         float w = (x == 0 || y == 0 ? 0.75 : 0.5) * soft * exp(-off * off) * pow(saturate(dot(face(other), n)), 8.0);
         Lit one = lit_at(source, q);
         all += w * float4(one.light, one.open);
+#ifdef DIRECTED
+        bent += w * one.bent;
+#endif
         sum += w;
     }
     middle.light = all.rgb / sum;
     middle.open = all.a / sum;
+#ifdef DIRECTED
+    middle.bent = bent / sum;
+#endif
     put_lit(target, p, middle);
 }
 
@@ -402,6 +484,21 @@ void ares_smooth(uint3 id : SV_DispatchThreadID) {
 float at_depth(float z, float at) {
     float off = abs(z - at) / at;
     return 1.0 / ((0.02 + off) * (1.0 + 100.0 * off * off));
+}
+
+// The light around that comes to a surface facing along `n` (or, where a part of it is covered, from the mean open way), by the light's points: their sums and `sum`,
+// the sum of their weights.
+float3 from_around(float4 r, float4 gr, float4 b, float sum, float3 n) {
+    float3 here = float3(r.w, gr.w, b.w) / sum;
+    // (Those points have y up and z away, as here.)
+    float3 around = here + 1.2 * float3(dot(r.xyz, n), dot(gr.xyz, n), dot(b.xyz, n)) / sum;
+    around = clamp(around, 0.2 * here, 2.5 * here);
+    // The picture's slow mean and what the lamps were held down by, both no more than this frame allows. It is measured with all of the lamps' light, which
+    // stays whatever comes out here: measured by the light at the place, or without the lamps, a hall got ever less, as what it sent out went with it.
+    float3 mean = cells[CELLS].rgb;
+    float3 evenly = max(cells[WHOLE].rgb - mean, 0.0);
+    float allowed = min(1.0, MEAN_MOST * cells[CELLS].a / max(dot(cells[WHOLE].rgb, LUMA), 1e-6));
+    return lerp(around, mean * allowed, MEAN_SHARE) + evenly * allowed;
 }
 
 [RootSignature(RS)]
@@ -436,16 +533,9 @@ void ares_raise(uint3 id : SV_DispatchThreadID) {
             sum += w;
         }
     }
-    float3 here = float3(r.w, gr.w, b.w) / sum;
-    // (Those points have y up and z away, as here.)
-    float3 around = here + 1.2 * float3(dot(r.xyz, n), dot(gr.xyz, n), dot(b.xyz, n)) / sum;
-    around = clamp(around, 0.2 * here, 2.5 * here);
-    // The picture's slow mean and what the lamps were held down by, both no more than this frame allows. It is measured with all of the lamps' light, which
-    // stays whatever comes out here: measured by the light at the place, or without the lamps, a hall got ever less, as what it sent out went with it.
-    float3 mean = cells[CELLS].rgb;
-    float3 evenly = max(cells[WHOLE].rgb - mean, 0.0);
-    float allowed = min(1.0, MEAN_MOST * cells[CELLS].a / max(dot(cells[WHOLE].rgb, LUMA), 1e-6));
-    around = lerp(around, mean * allowed, MEAN_SHARE) + evenly * allowed;
+#ifndef DIRECTED
+    float3 around = from_around(r, gr, b, sum, n);
+#endif
 
     // What is near, from the points on this pixel's surface.
     float2 h = (float2(p) + 0.5) * 0.5 - 0.5;
@@ -455,6 +545,9 @@ void ares_raise(uint3 id : SV_DispatchThreadID) {
     float total = 0.0;
     float4 any_of_them = float4(0.0, 0.0, 0.0, 1.0);
     float nearest = 1e9;
+#ifdef DIRECTED
+    float3 bent = 0.0, bent_of_them = 0.0, faces_there = n;
+#endif
     for (int y = 0; y < across; y++) for (int x = 0; x < across; x++) {
         int2 q = h0 + int2(x, y);
         if (any(q < 0) || any(q >= int2(small))) continue;
@@ -466,10 +559,21 @@ void ares_raise(uint3 id : SV_DispatchThreadID) {
         float w = exp(-dot(d, d) - off * off) * pow(saturate(dot(face(faces), n)), 4.0);
         near_by += w * float4(one.light, one.open);
         total += w;
+#ifdef DIRECTED
+        bent += w * one.bent;
+        if (abs(o.z - c.z) < nearest) { bent_of_them = one.bent; faces_there = face(faces); }
+#endif
         // With no point on its surface, the one whose depth is nearest.
         if (abs(o.z - c.z) < nearest) { nearest = abs(o.z - c.z); any_of_them = float4(one.light, one.open); }
     }
     near_by = total > 1e-4 ? near_by / total : any_of_them;
+#ifdef DIRECTED
+    // A pixel at an edge that faces as none of the points around it do has no true direction of its own: it takes that of the point it is nearest to.
+    bent = total > 1e-4 ? bent / total : bent_of_them;
+    float3 way = (total > 1e-4 ? n : faces_there) + min(contact, 1.0) * bent / max(near_by.a, 0.1);
+    way /= max(1.0, length(way) / 1.5);
+    float3 around = from_around(r, gr, b, sum, way);
+#endif
     float open = max(1.0 - contact * (1.0 - near_by.a), 0.0);
     float3 all = (sound(around) * open + bounce * near_by.rgb) * level;
     light[p] = pack(sound(all));

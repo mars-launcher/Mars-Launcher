@@ -174,6 +174,7 @@ The rows players change most (each is in its own tab too), then the pinned rows 
 | Ares | menu `ares` | works, ours |
 | Ares colour bounce | menu `ares_bounce` | works, ours |
 | Ares contact shadows | menu `ares_contact` | works, ours |
+| Ares directional shade | menu `ares_directional` | new, ours; not yet checked in the game |
 | Light estimate | menu `light_estimate` | works |
 | Gray shadow lift | menu `shadow_lift` | works |
 | Exposure | `exposure` | works |

@@ -5,12 +5,14 @@
 //! are to see each other's writes at any time is shown to the card where it is, and nothing is ever copied. But only what was opened for that when it
 //! was new ([`pieces`]). The dents of a car are such buffers in streamed memory: they get a copy when the engine has filled them ([`Buffers::filled`]).
 use std::collections::{BTreeMap, HashMap};
+use std::hash::Hasher;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
 use windows::Win32::System::Memory::{MEMORY_BASIC_INFORMATION, VirtualQuery};
 
+use super::fast::{Map, Sum};
 use super::files;
 use super::slow::{self, On};
 use super::space::{GRANULE, Space, Wants};
@@ -79,6 +81,56 @@ impl Books {
     }
 }
 
+/// Uploads are compared in one second of so many: each costs a read of all its bytes.
+const SAMPLED: u64 = 8;
+
+/// A measurement, only with `SUSPECT_NATIVE_PC_RENDER_TIMES`: how often an upload has the very bytes of the one before to the same place. Nothing is
+/// left out because of it. The engine writes through the pointer of its lock, so nothing but the bytes says whether they changed, and the card writes
+/// into some buffers, whose copy then differs from what was uploaded.
+struct Repeats {
+    since: Instant,
+    /// The second that is looked at, and the sum of what went to each place in it (by address and length).
+    last: Mutex<(u64, Map<(u64, u64), u64>)>,
+    /// Uploads that had one before them in their second, those of them with the same bytes, and the bytes of both.
+    counts: [AtomicU64; 4],
+}
+
+impl Repeats {
+    fn new() -> Repeats {
+        Repeats { since: Instant::now(), last: Mutex::default(), counts: Default::default() }
+    }
+
+    /// `bytes` went to `address`, in this second since the start.
+    fn look(&self, second: u64, address: u64, bytes: &[u8]) {
+        if !second.is_multiple_of(SAMPLED) {
+            return;
+        }
+        let mut sum = Sum::default();
+        sum.write(bytes);
+        let sum = sum.finish();
+        let len = bytes.len() as u64;
+        let before = {
+            let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+            if last.0 != second {
+                last.0 = second;
+                last.1.clear();
+            }
+            last.1.insert((address, len), sum)
+        };
+        if let Some(before) = before {
+            let same = u64::from(before == sum);
+            for (count, more) in self.counts.iter().zip([1, same, len, same * len]) {
+                count.fetch_add(more, Relaxed);
+            }
+        }
+    }
+
+    fn line(&self) -> String {
+        let [uploads, same, bytes, same_bytes] = self.counts.each_ref().map(|c| c.load(Relaxed));
+        format!("; looked at in one second of {SAMPLED}: {same} of {uploads} uploads had the bytes of the one before ({} of {} MiB)", same_bytes >> 20, bytes >> 20)
+    }
+}
+
 /// See the module.
 pub(crate) struct Buffers {
     space: Arc<Space>,
@@ -90,6 +142,7 @@ pub(crate) struct Buffers {
     /// Is told of bytes that the card finds somewhere else from now on ([`Space::hold`]): views of them may be there already.
     moved: Box<dyn Fn(u64, u64) + Send + Sync>,
     counts: Counts,
+    repeats: Option<Repeats>,
     whys: Mutex<HashMap<String, u64>>,
 }
 
@@ -126,7 +179,8 @@ fn readable(address: u64, len: u64) -> bool {
 
 impl Buffers {
     pub(crate) fn new(space: Arc<Space>, constants: Box<dyn Fn(usize) + Send + Sync>, moved: Box<dyn Fn(u64, u64) + Send + Sync>) -> Buffers {
-        Buffers { space, books: Mutex::default(), in_place: Mutex::default(), constants, moved, counts: Counts::default(), whys: Mutex::default() }
+        let repeats = (super::clock::wanted() > 0).then(Repeats::new);
+        Buffers { space, books: Mutex::default(), in_place: Mutex::default(), constants, moved, counts: Counts::default(), repeats, whys: Mutex::default() }
     }
 
     fn in_place(&self) -> MutexGuard<'_, HashMap<usize, (u64, u64)>> {
@@ -170,6 +224,18 @@ impl Buffers {
         match unsafe { self.space.write(address, from as *const u8, len) } {
             Ok(()) => _ = self.counts.bytes.fetch_add(len, Relaxed),
             Err(why) => self.why(&why),
+        }
+    }
+
+    /// Counts an upload of a buffer that was there before ([`Repeats`]).
+    ///
+    /// # Safety
+    /// As [`Self::put`].
+    unsafe fn repeated(&self, address: u64, from: usize, len: u64) {
+        if let Some(repeats) = &self.repeats {
+            // SAFETY: the caller's.
+            let bytes = unsafe { std::slice::from_raw_parts(from as *const u8, len as usize) };
+            repeats.look(repeats.since.elapsed().as_secs(), address, bytes);
         }
     }
 
@@ -303,6 +369,9 @@ impl Buffers {
         // SAFETY: the memory of the lock, or the part of it that was written.
         unsafe { self.put(address + at, from + at as usize, len) };
         self.took(began);
+        // (Behind the buffers' time, which this is not to add to.)
+        // SAFETY: the same bytes.
+        unsafe { self.repeated(address + at, from + at as usize, len) };
     }
 
     /// The processor wrote a buffer's bytes without a lock (the engine's copies of vertices for its editor).
@@ -315,6 +384,8 @@ impl Buffers {
             self.counts.filled.fetch_add(1, Relaxed);
             // SAFETY: the memory of a live buffer of the engine's.
             unsafe { self.put(address, address as usize, len) };
+            // SAFETY: the same bytes.
+            unsafe { self.repeated(address, address as usize, len) };
         }
     }
 
@@ -388,7 +459,7 @@ impl Buffers {
         let held = self.books().by_object.len();
         format!(
             "buffers: {} made ({} shown in place, {} beside memory of the card's, {} in the frames' data, {} the card's alone, {} without memory), {} gone, {} streamed out, {held} held; {} unlocks ({} of a part), \
-             {} filled; {} MiB copied, {:.1} ms; {:?}",
+             {} filled; {} MiB copied, {:.1} ms{}; {:?}",
             n(&c.made),
             n(&c.shown),
             n(&c.beside),
@@ -402,6 +473,7 @@ impl Buffers {
             n(&c.filled),
             n(&c.bytes) >> 20,
             n(&c.microseconds) as f64 / 1000.0,
+            self.repeats.as_ref().map_or_else(String::new, Repeats::line),
             self.whys.lock().unwrap_or_else(|e| e.into_inner()),
         )
     }
@@ -446,6 +518,23 @@ mod tests {
         put(at + 0x30, object);
         put(at + 0x3c, mode);
         l
+    }
+
+    #[test]
+    fn uploads_with_the_bytes_of_the_one_before_are_counted() {
+        let r = Repeats::new();
+        let count = || r.counts.each_ref().map(|c| c.load(Relaxed));
+        r.look(0, 0x100, &[1; 8]);
+        r.look(0, 0x200, &[1; 8]);
+        assert_eq!(count(), [0; 4], "none had one before it");
+        r.look(0, 0x100, &[1; 8]);
+        r.look(0, 0x100, &[2; 8]);
+        assert_eq!(count(), [2, 1, 16, 8]);
+        // Seconds that are not looked at, and the next one that is, which begins anew.
+        r.look(1, 0x100, &[2; 8]);
+        r.look(SAMPLED, 0x100, &[2; 8]);
+        assert_eq!(count(), [2, 1, 16, 8]);
+        assert!(r.line().contains("1 of 2 uploads"), "{}", r.line());
     }
 
     #[test]

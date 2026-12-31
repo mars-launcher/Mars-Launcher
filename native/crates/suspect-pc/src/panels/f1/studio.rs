@@ -784,7 +784,7 @@ const PAGES: [PageId; 5] = [
 const TITLES: [&str; 5] = [
     "Quick tools",
     "Settings advisor",
-    "Profiles",
+    "My presets",
     "Changed settings",
     "About",
 ];
@@ -829,8 +829,7 @@ fn open(s: &mut State, page: PageId) {
     if page == PageId::Profiles {
         edit(s).names = (0..6)
             .map(|i| {
-                menu::value(s, &format!("profile_name_{i}"))
-                    .unwrap_or_else(|| format!("{} {}", say("Profile"), i + 1))
+                menu::value(s, &format!("profile_name_{i}")).unwrap_or_else(|| slot_name(i))
             })
             .collect();
     }
@@ -880,7 +879,7 @@ fn entries(s: &State, page: PageId) -> Vec<(String, String)> {
             row("Revert selected setting", "Opening value"),
             row("Reset selected section", "Defaults"),
             row("Changed settings", "Review"),
-            row("Settings profiles", "Manage"),
+            row("My presets", "Manage"),
             row("Menu scale", &format!("{}%", u.scale.max(80))),
             row("More actions", "Original toolbar"),
             row("Return to settings", "Back"),
@@ -904,11 +903,13 @@ fn entries(s: &State, page: PageId) -> Vec<(String, String)> {
             list
         }
         PageId::Profiles => vec![
-            row("Active slot", &u.names[u.slot]),
+            (say("Active slot").into_owned(), slot_line(&u.names[u.slot], slot(s, u.slot).is_file())),
             row("Save current settings", "Save"),
             row("Load this slot", "Load"),
             row("Rename this slot", "Type name"),
-            row("Duplicate to next slot", &u.names[(u.slot + 1) % 6]),
+            (say("Duplicate to next slot").into_owned(), slot_line(&u.names[(u.slot + 1) % 6], slot(s, (u.slot + 1) % 6).is_file())),
+            row("Delete this slot", "Delete"),
+            row("Reset all settings", "Defaults"),
             row("Restore session backup", "Restore"),
             row("Restore pre-test settings", "Restore"),
             row("Import settings", "Choose file"),
@@ -989,17 +990,41 @@ fn restore_file(s: &mut State, path: PathBuf) {
     }
     s.menu.note = Some(share::import_file(s, &path));
 }
+/// What a slot without a name of its own is called.
+fn slot_name(n: usize) -> String {
+    format!("{} {}", say("Profile"), n + 1)
+}
+
+/// A slot's name, and whether something is kept there.
+fn slot_line(name: &str, used: bool) -> String {
+    if used { name.to_owned() } else { format!("{name} ({})", say("empty")) }
+}
+
+/// Names slot `n`; `None`: it has no name of its own any more.
+fn name_slot(s: &mut State, n: usize, name: Option<&str>) {
+    menu::set_value(s, &format!("profile_name_{n}"), name);
+    edit(s).names[n] = name.map_or_else(|| slot_name(n), str::to_owned);
+}
+
+/// Takes a slot's file out of `dir` into its folder `deleted`, where the last one of each slot is kept.
+fn delete_slot(dir: &std::path::Path, file: &std::path::Path) -> std::io::Result<()> {
+    let to = dir.join("deleted");
+    fs::create_dir_all(&to)?;
+    fs::rename(file, to.join(file.file_name().unwrap_or_default()))
+}
+
 fn profile_action(s: &mut State, i: usize, back: bool) {
     let n = ui(s).slot;
     let path = slot(s, n);
+    if matches!(i, 2 | 4 | 5) && !path.is_file() {
+        s.menu.note = Some(say("No saved settings here yet").into_owned());
+        return;
+    }
     match i {
         0 => edit(s).slot = (n + if back { 5 } else { 1 }) % 6,
         1 | 4 => {
-            let dest = if i == 1 {
-                path.clone()
-            } else {
-                slot(s, (n + 1) % 6)
-            };
+            let to = if i == 1 { n } else { (n + 1) % 6 };
+            let dest = slot(s, to);
             if dest.exists() && !confirm(s, i) {
                 return;
             }
@@ -1009,16 +1034,32 @@ fn profile_action(s: &mut State, i: usize, back: bool) {
                 fs::read_to_string(path)
             };
             s.menu.note = Some(match data.and_then(|d| write(s, dest, &d)) {
+                Ok(()) if i == 4 => {
+                    let name = with("Copy of {}", &[&ui(s).names[n]]);
+                    name_slot(s, to, Some(&name));
+                    say("Settings duplicated").into_owned()
+                }
                 Ok(()) => say("Settings saved").into_owned(),
                 Err(e) => e.to_string(),
             });
         }
-        2 | 5 | 6 | 9 if confirm(s, i) => restore_file(
+        5 if confirm(s, i) => {
+            s.menu.note = Some(match delete_slot(&dir(s), &path) {
+                Ok(()) => {
+                    name_slot(s, n, None);
+                    say("Preset deleted. Its file is in the folder GraphicsProfiles\\deleted.").into_owned()
+                }
+                Err(e) => e.to_string(),
+            });
+        }
+        // (It says itself what it did.)
+        6 if confirm(s, i) => tools::reset_all(s),
+        2 | 7 | 8 | 11 if confirm(s, i) => restore_file(
             s,
             match i {
                 2 => path,
-                5 => dir(s).join("previous.ini"),
-                9 => dir(s).join("earlier.ini"),
+                7 => dir(s).join("previous.ini"),
+                11 => dir(s).join("earlier.ini"),
                 _ => dir(s).join("before-trial.ini"),
             },
         ),
@@ -1026,9 +1067,9 @@ fn profile_action(s: &mut State, i: usize, back: bool) {
             edit(s).typing = String::new();
             open(s, PageId::Rename);
         }
-        7 | 8 => {
+        9 | 10 => {
             leave(s);
-            run_action(s, if i == 7 { Item::Import } else { Item::Export }, false);
+            run_action(s, if i == 9 { Item::Import } else { Item::Export }, false);
         }
         _ => {}
     }
@@ -1186,6 +1227,10 @@ pub(super) fn launch(s: &mut State, advisor: bool) {
         },
     );
 }
+/// The page of the player's presets, from the bar's Settings menu.
+pub(super) fn presets(s: &mut State) {
+    open(s, PageId::Profiles);
+}
 pub(super) fn decorate(s: &State, v: &mut View) {
     let u = ui(s);
     if let Some(r) = display::rates()
@@ -1235,7 +1280,7 @@ pub(super) fn decorate(s: &State, v: &mut View) {
         }),
         PageId::Plan=>plan_help(s, at),
         PageId::Results=>tr("bench.results.help").to_owned(),
-        PageId::Profiles=>say("Six settings slots, separate from player saves. Loading imports shareable graphics and controls. Duplicate writes to the next slot. Existing slots require confirmation.").into_owned(),
+        PageId::Profiles=>say("Six places for your own settings. Your game saves are not touched. Pick a slot with Left and Right, then save, load, rename, duplicate or delete it. Duplicate copies it into the next slot. Reset puts every setting of this menu back to its default and leaves your presets alone. What replaces or removes something asks you to press twice.").into_owned(),
         PageId::Changes=>say("Opening values are shown. Select one to restore it without changing other settings.").into_owned(),
         PageId::Rename=>say("Type letters, spaces or numbers. Enter saves. Esc cancels.").into_owned(),
         PageId::About=>format!("{}\n{ABOUT_CREDITS}\n{}",u.result,say("Use F1 to return to the game. F3 displays performance statistics.")),
@@ -1382,5 +1427,29 @@ fn backup(s: &State) {
     }
     if let Err(e) = write(s, original, &data) {
         tracing::warn!("F1 backup unavailable: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_deleted_slot_is_kept_aside_and_the_others_stay() {
+        let dir = std::env::temp_dir().join(format!("mars-presets-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let [one, two] = ["profile-1.ini", "profile-2.ini"].map(|name| dir.join(name));
+        fs::write(&one, "first").unwrap();
+        fs::write(&two, "second").unwrap();
+        delete_slot(&dir, &one).unwrap();
+        let gone = !one.exists();
+        // (Again, with another in its place.)
+        fs::write(&one, "third").unwrap();
+        delete_slot(&dir, &one).unwrap();
+        let (aside, other) = (fs::read_to_string(dir.join("deleted/profile-1.ini")).unwrap(), fs::read_to_string(&two).unwrap());
+        let nothing = delete_slot(&dir, &one).is_err();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!((gone, nothing, &*aside, &*other), (true, true, "third", "second"));
     }
 }

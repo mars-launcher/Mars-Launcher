@@ -23,6 +23,11 @@
 mod portable_fetch;
 pub(crate) use portable_fetch::{agent, download};
 
+/// AMD's own FSR files, fetched from AMD into `to` (each checked by its fingerprint).
+pub(crate) fn amd_into(to: &std::path::Path) -> anyhow::Result<std::path::PathBuf> {
+    portable_fetch::fetch(Kind::Amd, to)
+}
+
 use std::io::Write;
 use std::path::{Path, PathBuf};
 

@@ -809,6 +809,8 @@
         "look.start.ares_bounce.about": "Ile światła jasne rzeczy oddają temu, co stoi obok. Tylko z Ares.",
         "look.start.ares_contact.label": "Ares: cienie kontaktowe",
         "look.start.ares_contact.about": "Jak ciemne są kąty i podłoże pod rzeczami. Tylko z Ares.",
+        "look.start.ares_directional.label": "Ares: cieniowanie kierunkowe",
+        "look.start.ares_directional.about": "Kąty i fałdy biorą światło z otwartej strony, a nie równomiernie, a pojedyncze jasne punkty w odbitym świetle są tłumione. Nowe, jeszcze niesprawdzone w grze. Tylko z Ares.",
         "look.start.auto_quality.label": "Cel automatycznej jakości",
         "look.start.auto_quality.about": "Dopóki gra robi mniej klatek na sekundę, Ares schodzi o poziom niżej (nigdy poniżej Performance), a potem cieniowanie krawędzi idzie o poziom wyżej. Oba wracają, gdy jest zapas.",
         "look.start.ares.performance": "wydajność",

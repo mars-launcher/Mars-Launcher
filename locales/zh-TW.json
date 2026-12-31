@@ -812,6 +812,8 @@
         "look.start.ares_bounce.about": "明亮物體向旁邊物體傳遞多少光。僅在啟用 Ares 時有效。",
         "look.start.ares_contact.label": "Ares 接觸陰影",
         "look.start.ares_contact.about": "角落和物體下方地面有多暗。僅在啟用 Ares 時有效。",
+        "look.start.ares_directional.label": "Ares 定向陰影",
+        "look.start.ares_directional.about": "角落和皺褶從敞開的一側獲得光線，而不是均勻受光，並壓低反彈光中孤立的亮點。新功能，尚未在遊戲中驗證。僅在啟用 Ares 時有效。",
         "look.start.auto_quality.label": "自動畫質目標",
         "look.start.auto_quality.about": "當遊戲每秒影格數低於此值時，Ares 降低一級（最低到 Performance），然後邊緣著色提高一級。有餘裕時兩者都恢復。",
         "look.start.ares.performance": "效能",

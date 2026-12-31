@@ -46,6 +46,26 @@ fn memory_goes_to_who_gives_it_back() {
     assert!(said.is_empty(), "{}", said.join(" | "));
 }
 
+#[test]
+fn with_ray_tracing_off_structures_get_addresses_and_no_memory() {
+    let Some(gpu) = Gpu::get() else { return };
+    // (A card of this tier builds, but its programs cannot trace: ray tracing is off.)
+    let r = Rays::on_a_card(&gpu.device, &crate::render::mapper::Mapper::new(&gpu.device).unwrap(), D3D12_RAYTRACING_TIER_1_0.0, None).expect("the books of it");
+    let (taken, memory) = r.structures.bytes();
+    let alone = r.take(8 << 20).unwrap();
+    let stretch = r.take_stretch(16 << 20).unwrap();
+    assert!(r.piece(stretch, 4 << 20));
+    assert_eq!((r.at(alone), r.at(stretch), r.structures.bytes().1), (Some((8 << 20, None)), Some((4 << 20, None)), memory));
+    // Given back the same way as ever: the piece, then its stretch.
+    r.given_back(alone, "");
+    r.given_back(stretch, "");
+    r.given_back(stretch, "");
+    (0..=super::super::field::FRAMES).for_each(|_| r.frame());
+    assert_eq!(r.structures.bytes(), (taken, memory));
+    let said = gpu.complaints();
+    assert!(said.is_empty(), "{}", said.join(" | "));
+}
+
 /// The API's description of a geometry of triangles with the engine's formats in it.
 pub(super) fn triangles(formats: [u32; 2], counts: [u32; 2], numbers_at: u64, corners_at: u64, stride: u64) -> Geometry {
     let both = |a: [u32; 2]| u64::from(a[0]) | u64::from(a[1]) << 32;

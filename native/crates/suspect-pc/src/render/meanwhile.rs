@@ -4,6 +4,8 @@
 //! ([`super::tick`]), many of its threads at work, another program that has the processors, memory that Windows had taken away and brings back,
 //! a lot of reading.
 use std::fmt;
+use std::sync::{Mutex, PoisonError};
+use std::time::Instant;
 
 use windows_sys::Win32::Foundation::FILETIME;
 use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
@@ -47,6 +49,21 @@ impl Counts {
             })
         }
     }
+}
+
+/// Seconds of processor time this program had for each second since this was last asked, all its threads together (2.0: two processors were at work all
+/// the time). `None`: the first time.
+pub(super) fn processor_a_second() -> Option<f64> {
+    static LAST: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
+    let now = (Instant::now(), Counts::now()?.ours);
+    let before = LAST.lock().unwrap_or_else(PoisonError::into_inner).replace(now)?;
+    a_second(before, now)
+}
+
+/// Of two moments and the program's processor time at each (in 100 ns).
+fn a_second((then, had): (Instant, u64), (now, has): (Instant, u64)) -> Option<f64> {
+    let seconds = now.saturating_duration_since(then).as_secs_f64();
+    (seconds > 0.0).then(|| has.saturating_sub(had) as f64 / 1e7 / seconds)
 }
 
 /// What there was between two frames.
@@ -108,6 +125,15 @@ mod tests {
         assert_eq!(since, Since { ours: 4.0, others: 2.0, processors: 16, pages: 10, read: 7 << 20 });
         assert_eq!(since.to_string(), "this program had 4.0 of 16 processors and others 2.0, 10 pages were put in place for it, 7 MiB read");
         assert_eq!(between(&now, &now, 16), None, "nothing was counted");
+    }
+
+    #[test]
+    fn processor_time_is_told_for_each_second() {
+        let start = Instant::now();
+        let later = start + std::time::Duration::from_secs(4);
+        // Ten seconds of processor time in four.
+        assert_eq!(a_second((start, 5_000_000), (later, 105_000_000)), Some(2.5));
+        assert_eq!(a_second((start, 0), (start, 1)), None);
     }
 
     #[test]

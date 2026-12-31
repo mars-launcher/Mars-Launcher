@@ -807,6 +807,8 @@
         "look.start.ares_bounce.about": "Сколько света яркие предметы отдают тому, что стоит рядом. Только с Ares.",
         "look.start.ares_contact.label": "Ares: контактные тени",
         "look.start.ares_contact.about": "Насколько темны углы и земля под предметами. Только с Ares.",
+        "look.start.ares_directional.label": "Ares: направленное затенение",
+        "look.start.ares_directional.about": "Углы и складки получают свет с открытой стороны, а не равномерно, а одиночные яркие точки в отражённом свете приглушаются. Новое, в игре ещё не проверено. Только с Ares.",
         "look.start.auto_quality.label": "Цель автокачества",
         "look.start.auto_quality.about": "Пока игра выдаёт меньше кадров в секунду, Ares опускается на уровень ниже (не ниже Performance), затем затенение краёв поднимается на уровень. Оба возвращаются, когда есть запас.",
         "look.start.ares.performance": "производительность",

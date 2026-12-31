@@ -128,6 +128,15 @@ fn dir_size(dir: &Path) -> u64 {
         .sum()
 }
 
+/// The folders of shaders and pipelines "Classic" left in `cache`, with their sizes, for the launcher's button that tidies up. The lists stay ([`list_of`]
+/// reads them), and so does a link to somewhere else.
+pub(crate) fn unused(cache: &Path) -> Vec<(PathBuf, u64)> {
+    let folders = |of: &Path| std::fs::read_dir(of).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir()));
+    let shaders = folders(cache).filter(|e| e.file_name() == "shaders");
+    let blobs = folders(&cache.join("pipelines")).filter(|e| is_shader_entry(&e.file_name().to_string_lossy(), true));
+    shaders.chain(blobs).map(|e| (e.path(), dir_size(&e.path()))).collect()
+}
+
 /// Deletes the preload marks and translated shaders in `cache` and the pipelines' entries
 /// ([`is_shader_entry`]) in `pipelines`; returns how many bytes they held. What is not there
 /// is not an error.

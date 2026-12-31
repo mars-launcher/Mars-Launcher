@@ -334,6 +334,8 @@ pub enum Light {
     Ares,
     Bounce,
     Contact,
+    /// Ares: the light around comes from the side a place is open to: 0 off, 1 on.
+    Directed,
     /// Auto quality: Ares goes a level down, then edge shading up, while frames are slower than so many a second; 0: not.
     Auto,
     /// Variable rate shading towards the edges of the picture: 0 off, 1 low, 2 medium, 3 high.
@@ -348,7 +350,7 @@ impl Light {
             Light::RaysTriangles | Light::DistantShadows | Light::ShadowMaps | Light::Mirrored | Light::Fog | Light::Water => "on",
             Light::RaysCompaction => "title",
             Light::Passes => "run",
-            Light::ShadowLift | Light::Neutral | Light::Reflections | Light::Auto | Light::Coarse => "off",
+            Light::ShadowLift | Light::Neutral | Light::Reflections | Light::Directed | Light::Auto | Light::Coarse => "off",
             Light::Estimate => "0.8",
             Light::Air | Light::Mirror => "1",
             Light::Ares => "balanced",
@@ -1312,6 +1314,16 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("150%", 1.5), c("off", 0.0), c("50%", 0.5), c("100%", 1.0)],
         when: When::Now,
         env: Some("SUSPECT_NATIVE_ARES_CONTACT"),
+    },
+    Setting {
+        key: "ares_directional",
+        page: Page::Picture,
+        label: "Ares directional shade",
+        about: "Corners and folds take their light from the side that is open, not evenly, and lone bright specks in the bounced light are held down. New and not yet checked in the game. Only with Ares.",
+        target: Target::Light(Light::Directed),
+        choices: &[c("off", 0.0), c("on", 1.0)],
+        when: When::Now,
+        env: Some("SUSPECT_NATIVE_ARES_DIRECTIONAL"),
     },
     Setting {
         key: "neutral_probe",

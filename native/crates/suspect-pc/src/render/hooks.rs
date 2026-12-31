@@ -1055,6 +1055,10 @@ impl State {
         }
         if let Some(clock) = clock::running() {
             tracing::info!("PC renderer: {}", clock.line());
+            // (Since the line before, so a change can be measured by two logs.)
+            let processor = super::meanwhile::processor_a_second().map_or_else(|| "not known yet".into(), |s| format!("{s:.2} s"));
+            let card = super::card::memory().map_or_else(|| "not known".into(), super::card::memory_line);
+            tracing::info!("PC renderer: processor time of this program a second: {processor}; video memory: {card}");
         }
         if let Some(c) = self.r.space.cached().filter(|c| c.watched()) {
             let last = std::mem::take(&mut *self.unsaid.lock().unwrap_or_else(|e| e.into_inner()));

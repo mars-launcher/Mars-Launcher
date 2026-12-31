@@ -11,13 +11,17 @@ const SIZE: u32 = 8;
 
 const KEEPS: &str = "RWTexture2D<float3> o : register(u0, space2);
     [numthreads(8, 8, 1)] void main(uint2 p : SV_DispatchThreadID) { o[p] = float3(2, 1, 0.5); }";
-const RESOLVES: &str = "RWTexture2D<uint> o : register(u0, space2); Texture2D<float> depth : register(t0, space2);
-    [numthreads(8, 8, 1)] void main(uint2 p : SV_DispatchThreadID) { o[p] = depth[p] < 0 ? 1 : 0x12345678; }";
+/// (Rough surfaces mirror the bright sky.)
+const RESOLVES: &str = "RWTexture2D<uint> o : register(u0, space2); RWTexture2D<uint> rough[2] : register(u1, space2); Texture2D<float> depth : register(t0, space2);
+    [numthreads(8, 8, 1)] void main(uint2 p : SV_DispatchThreadID) { o[p] = depth[p] < 0 ? 1 : 0x12345678; rough[0][p] = rough[1][p] = 0x7fffffff; }";
 /// It finds what it reads by itself, by the words of the tables: nothing of it is bound. (The game's own scenes are lit by such a one.)
 const RESOLVES_NAMED: &str = "RWTexture2D<uint> o : register(u0, space2);
     [numthreads(8, 8, 1)] void main(uint2 p : SV_DispatchThreadID) { o[p] = 0x12345678; }";
 const MISSES: &str = "RWTexture2D<float3> o : register(u0, space2);
     [numthreads(8, 8, 1)] void main(uint2 p : SV_DispatchThreadID) { o[p] = 1; }";
+/// One texel among those a miss left (1), or all of a picture that was black, hit a bright window.
+const HITS: &str = "RWTexture2D<float3> o : register(u0, space2);
+    [numthreads(8, 8, 1)] void main(uint2 p : SV_DispatchThreadID) { o[p] = o[p].x == 0 || all(p == 4) ? 40 : 1; }";
 const AIR: &str = "RWTexture3D<float3> o : register(u0, space2);
     [numthreads(8, 8, 8)] void main(uint3 p : SV_DispatchThreadID) { o[p] = 100; }";
 const NOTHING: &str = "[numthreads(1, 1, 1)] void main() {}";
@@ -40,6 +44,8 @@ struct Room {
     programs: Vec<usize>,
     /// Of the light's bits, the light, the reflections, the air, the depth: the objects.
     pictures: [usize; 5],
+    /// What rough surfaces mirror, twice, in the light's bits.
+    rough: [usize; 2],
 }
 const LIGHT_BITS: usize = 0;
 const KEPT: usize = 1;
@@ -51,21 +57,22 @@ const CAMERA: u64 = HIGH + 0x2000;
 
 impl Room {
     fn new() -> Option<Room> {
-        let sources = [KEEPS, RESOLVES, MISSES, AIR, NOTHING, SHOWS, RESOLVES_NAMED].map(|s| ("cs_6_0", s)).into_iter().chain([("vs_6_0", PLACES), ("ps_6_0", DRAWS_NOTHING)]);
+        let sources = [KEEPS, RESOLVES, MISSES, AIR, NOTHING, SHOWS, RESOLVES_NAMED, HITS].map(|s| ("cs_6_0", s)).into_iter().chain([("vs_6_0", PLACES), ("ps_6_0", DRAWS_NOTHING)]);
         let code: Vec<_> = sources.map_while(|(profile, s)| compiled(profile, s)).collect();
-        let Ok([keeps, resolves, misses, air, nothing, shows, named, places, draws]) = <[Vec<u8>; 9]>::try_from(code) else { return None };
+        let Ok([keeps, resolves, misses, air, nothing, shows, named, hits, places, draws]) = <[Vec<u8>; 10]>::try_from(code) else { return None };
         let (scene, written) = (u32::from(SCENE), u32::from(WRITTEN));
         let of = |srvs, uavs| Data { srvs, uavs, ..Data::of(COMPUTE) };
         let sums = |role| ROLES.iter().find(|r| r.1 == role).unwrap().0;
         let all = [
             (sums(Role::Keeps), of(vec![], vec![[0, written, 2, 2]]), keeps),
-            (sums(Role::Resolves), Data { roots: [vec![128], vec![], vec![]], cbvs: vec![[128, written, 20]], ..of(vec![[0, scene, 80, 2]], vec![[0, written, 22, 2]]) }, resolves),
+            (sums(Role::Resolves), Data { roots: [vec![128], vec![], vec![]], cbvs: vec![[128, written, 21]], ..of(vec![[0, scene, 80, 2]], vec![[0, written, 22, 2], [1, written, 19, 2], [2, written, 20, 2]]) }, resolves),
             (sums(Role::Misses), of(vec![], vec![[0, written, 13, 2]]), misses),
             (sums(Role::Air), of(vec![], vec![[0, written, 4, 4]]), air),
             (sums(Role::Measures), of(vec![], vec![]), nothing),
             (0x60, Data { roots: [vec![], vec![], vec![4]], ..of(vec![[0, scene, 0, 2], [1, scene, 1, 2], [2, scene, 2, 4]], vec![]) }, shows),
             // (It names the depth and the camera's constants, those by eight times their entry.)
-            (ROLES.iter().filter(|r| r.1 == Role::Resolves).nth(1).unwrap().0, Data { slot_views: vec![[scene, 80]], constant_reads: vec![[written, 160, 480, 0]], ..of(vec![], vec![[0, written, 22, 2]]) }, named),
+            (ROLES.iter().filter(|r| r.1 == Role::Resolves).nth(1).unwrap().0, Data { slot_views: vec![[scene, 80]], constant_reads: vec![[written, 168, 480, 0]], ..of(vec![], vec![[0, written, 22, 2]]) }, named),
+            (sums(Role::Hits), of(vec![], vec![[0, written, 16, 2]]), hits),
         ];
         let mut objects: Vec<Object> = all.iter().map(|p| Object { programs: vec![(5, p.0)], parts: vec![] }).collect();
         let count = objects.len();
@@ -86,14 +93,15 @@ impl Room {
         let (far, api, _) = d.texture(40, DEPTH, 1, false, 0);
         pictures[FAR] = api;
         put(far + 0x12, 1u16);
+        let rough = [0, 1].map(|_| api::plain(shape(42, UNORDERED, 1), 0));
         let words = |format: u32, deep: bool, unordered: bool| match (deep, unordered) {
             (false, false) => [format, 4, 0x1688, 0, 0, 1, 0, 0, 0, 0],
             (true, false) => [format, 8, 0x1688, 0, 0, 1, 0, 0, 0, 0],
             (false, true) => [format, 4, 0, 0, 0, 0, 0, 0, 0, 0],
             (true, true) => [format, 8, 0, 0, 8, 0, 0, 0, 0, 0],
         };
-        for (i, &object) in pictures.iter().enumerate() {
-            let format = if i == FAR { 41 } else { shapes[i][8] };
+        for (i, &object) in pictures.iter().chain(&rough).enumerate() {
+            let format = if i == FAR { 41 } else { shapes.get(i).map_or(42, |s| s[8]) };
             for unordered in [false, true].into_iter().take(if i == FAR { 1 } else { 2 }) {
                 let slot = 40 + 2 * i as u32 + u32::from(unordered);
                 put(d.record(slot), records::of_object(unordered, Name::of(object), Some(&words(format, i == DEEP, unordered)), 0).unwrap());
@@ -109,7 +117,7 @@ impl Room {
         unsafe { d.r.views.record(60, d.record(60) as u64) };
 
         let scene = d.layout(127, &[(4, 80), (4, 125), (6, 0), (8, 1), (10, 2)], &[], &[]);
-        let written = d.layout(23, &[], &[(2, 22), (4, 2), (6, 13), (8, 4), (10, 3)], &[(2, 20)]);
+        let written = d.layout(23, &[], &[(2, 22), (4, 2), (6, 13), (6, 16), (8, 4), (10, 3), (12, 19), (14, 20)], &[(2, 21)]);
         let programs = (1..=count)
             .map(|object| {
                 let p = d.m.take(0x130);
@@ -123,7 +131,7 @@ impl Room {
         for (slot, record) in [(4, 48), (6, 40), (8, 42), (10, 46)] {
             d.bind(0, slot, d.record(record));
         }
-        for (slot, record) in [(2, 41), (4, 43), (6, 45), (8, 47), (10, 60)] {
+        for (slot, record) in [(2, 41), (4, 43), (6, 45), (8, 47), (10, 60), (12, 51), (14, 53)] {
             d.bind(1, slot, d.record(record));
         }
         d.set(Pipe::Compute.values().3, RESULTS);
@@ -140,7 +148,7 @@ impl Room {
         // SAFETY: the context's thread.
         unsafe { d.rec.clear(0, true, false) };
         d.rec.texture_barrier([4, 6], pictures[FAR], [u32::MAX, 0, 0, 0, 0, 0]);
-        Some(Room { d, programs, pictures })
+        Some(Room { d, programs, pictures, rough })
     }
 
     fn run(&mut self, program: usize, first: u32) {
@@ -149,6 +157,19 @@ impl Room {
         self.d.raise(engine::table_bits(0) | engine::table_bits(1));
         // SAFETY: the context is as the engine leaves it before a dispatch, and this is its thread.
         unsafe { self.d.rec.dispatch([1, 1, 1], None) };
+    }
+
+    /// The bits of the light that rough surfaces mirror, in the same texel.
+    fn rough(&mut self) -> [u32; 2] {
+        let whole = [u32::MAX, 0, 0, 0, 0, 0];
+        [0, 1].map(|i| {
+            self.d.bind(0, 6, self.d.record(50 + 2 * i as u32));
+            self.d.rec.texture_barrier([3, 6], self.rough[i], whole);
+            let bits = self.shows(KEPT).0;
+            self.d.rec.texture_barrier([6, 3], self.rough[i], whole);
+            self.d.bind(0, 6, self.d.record(40));
+            bits
+        })
     }
 
     /// The light's bits, and the picture `of`, at a texel in the middle.
@@ -220,7 +241,7 @@ fn mirrored(room: &mut Room, colour: u32) -> Vec<u32> {
     d.set(at::VERTEX, buffers);
     d.set(at::VERTEX_COUNT, 2u32);
     d.set(at::VERTEX_PLACE, [8u64, 16]);
-    for object in [8usize, 9] {
+    for object in [9usize, 10] {
         let p = d.m.take(0x40);
         put(p + 0x1d, 0x80u8);
         put(p + 0x38, object);
@@ -242,19 +263,24 @@ fn unpacked(v: u32) -> [f32; 3] {
     [0, 9, 18].map(|at| (v >> at & 511) as f32 * by)
 }
 
-const DELIVERED: Wanted = Wanted { share: 0.8, neutral: 0.0, reflections: 1.0, air: 1.0, mirror: 1.0, ares: 2.0, bounce: 1.0, contact: 1.5 };
+const DELIVERED: Wanted = Wanted { share: 0.8, neutral: 0.0, reflections: 1.0, air: 1.0, mirror: 1.0, ares: 2.0, bounce: 1.0, contact: 1.5, directed: 0.0 };
 /// The estimate alone, and nothing for reflections.
 const USUAL: Wanted = Wanted { ares: 0.0, reflections: 0.0, ..DELIVERED };
 
 fn choose(w: Wanted) {
-    let of = [(Light::Estimate, w.share), (Light::Neutral, w.neutral), (Light::Reflections, w.reflections), (Light::Air, w.air), (Light::Mirror, w.mirror), (Light::Ares, w.ares), (Light::Bounce, w.bounce), (Light::Contact, w.contact)];
+    let of = [(Light::Estimate, w.share), (Light::Neutral, w.neutral), (Light::Reflections, w.reflections), (Light::Air, w.air), (Light::Mirror, w.mirror), (Light::Ares, w.ares), (Light::Bounce, w.bounce), (Light::Contact, w.contact), (Light::Directed, w.directed)];
     of.into_iter().for_each(|(l, v)| set(l, Some(v.into())));
 }
 
 /// (All in one test: the choices are the program's, not a renderer's.)
 #[test]
 fn what_rays_would_find_is_estimated() {
-    for light in [Light::Air, Light::Ares, Light::Bounce, Light::Contact] {
+    // Every level the settings offer is one the picture gets: the farthest was held down to Quality.
+    for choice in suspect_game::settings::SETTINGS.iter().find(|s| s.key == "ares").unwrap().choices {
+        set(Light::Ares, Some(choice.value));
+        assert_eq!(f64::from(Wanted::now().ares), choice.value, "{}", choice.text);
+    }
+    for light in [Light::Air, Light::Ares, Light::Bounce, Light::Contact, Light::Directed] {
         set(light, None);
     }
     assert_eq!(Wanted::now(), DELIVERED, "as it is without a choice");
@@ -317,6 +343,14 @@ fn what_rays_would_find_is_estimated() {
     room.run(2, 1);
     let seen = room.shows(REFLECTED).1;
     assert!(seen[0] > 0.5 && seen[0] < 2.1 && (seen[0] / seen[1] - 2.0).abs() < 0.1, "{seen:?}");
+    // Rough surfaces mirror the light around too, not the open sky the engine leaves there; without the setting its own stays.
+    const SKY: u32 = 0x7fff_ffff;
+    for (reflections, ours) in [(0.0, false), (1.0, true)] {
+        choose(Wanted { reflections, ..USUAL });
+        room.run(1, 0);
+        let light = room.shows(LIGHT_BITS).0;
+        assert_eq!(room.rough(), [if ours { light } else { SKY }; 2], "{reflections}");
+    }
     // The same for what one does not see through, whose rays are left out: a car's paint was black there.
     room.run(2, 0);
     let paint = room.shows(REFLECTED).1;
@@ -325,6 +359,17 @@ fn what_rays_would_find_is_estimated() {
     choose(USUAL);
     room.run(2, 0);
     assert_eq!(room.shows(REFLECTED).1, [0.0; 3]);
+    // A bright window that all texels around hit too stays as bright (the picture is black before); one lone hit among dim texels does not.
+    room.run(7, 0);
+    assert_eq!(room.shows(REFLECTED).1, [40.0; 3], "a window");
+    room.run(2, 2);
+    room.run(7, 0);
+    let lone = room.shows(REFLECTED).1;
+    assert!(lone.iter().all(|v| *v > 1.0 && *v < 6.0), "{lone:?}");
+    // On glass it is the engine's.
+    room.run(2, 2);
+    room.run(7, 1);
+    assert_eq!(room.shows(REFLECTED).1, [40.0; 3], "on glass");
     // A mirror's view gets a tenth of the light around (2, 1, 0.5) on its colours (1, 0.5, 0), where the mirror is; its alpha stays.
     choose(Wanted { share: 0.1, ..USUAL });
     let lit = mirrored(&mut room, 28);
@@ -374,4 +419,17 @@ fn what_rays_would_find_is_estimated() {
     }
     choose(DELIVERED);
     room.d.quiet();
+
+    // Turned away from a bright window: how bright the picture is, which Ares holds the slow means against, follows over some frames and not at once.
+    // (Ten times as bright before as what is kept now.)
+    room.d.rec.end();
+    let cells = room.d.r.estimate.cells().expect("the cells");
+    let at = 64 * 36 * 16 + 12;
+    let bright = 10.0 * (0.2126 * 2.0 + 0.7152 + 0.0722 * 0.5);
+    room.d.gpu.write_buffer(&cells, at, &f32::to_le_bytes(bright));
+    room.run(0, 0);
+    room.d.rec.end();
+    let now = room.d.gpu.read_buffer(&cells, at, 4);
+    let now = f32::from_le_bytes(now.try_into().unwrap());
+    assert!(now < bright && now > 0.9 * bright, "{now} a frame after {bright}");
 }

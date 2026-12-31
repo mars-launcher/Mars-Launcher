@@ -8,7 +8,7 @@
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use suspect_core::text::read as text_of;
@@ -216,6 +216,25 @@ pub fn mouse(name: &str) -> Option<String> {
     }
     let text = read.as_ref().and_then(|(_, text)| text.as_deref());
     value(text.unwrap_or(USUAL), name).or_else(|| value(USUAL, name)).map(str::to_owned)
+}
+
+pub use truekeys_controls::active::{Active, ROWS, clashes};
+
+/// The keys as TrueKeys has them now: what the player's file says, read again within half a second of a change, as the game does.
+pub fn active() -> Arc<Active> {
+    static NOW: Mutex<Option<(Instant, String, Arc<Active>)>> = Mutex::new(None);
+    // (The menu asks for every row in every frame.)
+    let mut now = NOW.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((at, _, active)) = now.as_ref()
+        && at.elapsed() < Duration::from_millis(500)
+    {
+        return active.clone();
+    }
+    let text = file().and_then(|file| text_of(&file).ok()).unwrap_or_else(|| USUAL.to_owned());
+    let same = now.take().filter(|(_, before, _)| *before == text).map(|(_, _, active)| active);
+    let active = same.unwrap_or_else(|| Arc::new(truekeys_controls::active::of(&text, USUAL)));
+    *now = Some((Instant::now(), text, active.clone()));
+    active
 }
 
 /// Changes such a line; the game has it within a second.

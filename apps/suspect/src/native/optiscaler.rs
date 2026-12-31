@@ -1,10 +1,10 @@
 //! OptiScaler, the player's own copy in `home\optiscaler` (none of it is part of Mars), beside the game's program while its switch is on: under the
 //! name `dxgi.dll`, or `winmm.dll` where Vulkan's `dxgi.dll` is. [`remove`] takes away before every start what [`start`] put there.
 //!
-//! Where the player chose NoExcuse-FG's frame generation, its files from `home\noexcuse-fg` go in the place of OptiScaler's of the same name.
+//! (NoExcuse-FG is not put here: see `mars/noexcuse.rs`.)
 
 use std::ffi::OsStr;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 
@@ -16,15 +16,13 @@ const FRAMES: &str = "amd_fidelityfx_framegeneration_dx12.dll";
 
 const README: &str = "PUT FILES HERE.txt";
 const OPTISCALER_SAYS: &str = "OptiScaler is not part of Mars. Get it from https://github.com/optiscaler/OptiScaler\r\n\r\n\
-1. Copy all the files of a release into this folder (the .dll and .ini files are the ones used).\r\n\
+1. In the Mars launcher, pick a choice that needs OptiScaler and press Yes, or copy all the files of a release into this folder.\r\n\
 2. In the Mars launcher, turn OptiScaler on.\r\n\
 3. In the game, Insert opens OptiScaler's menu.\r\n";
-const NOEXCUSE_SAYS: &str = "NoExcuse-FG is not part of Mars. Get it from https://github.com/versodv/noexcuse-fg and read its licence.\r\n\r\n\
-1. Run its setup_shaders.bat once. If it stops with 'Cannot find drive', name AMD's file yourself:\r\n\
-   setup_shaders.bat -OrigDll \"...\\amd_fidelityfx_framegeneration_dx12.dll\"\r\n\
-   That is AMD's own file, version 4.0.2, from AMD's FidelityFX SDK 2.4.0 (folder Kits\\FidelityFX\\signedbin).\r\n\
-2. Copy NoExcuse-FG's amd_fidelityfx_framegeneration_dx12.dll (the small one, about 9 MB) and rdna3_mlfg.ini into this folder.\r\n\
-3. In the game's F1 menu: frame generation made by FSR, FSR frame generation model NoExcuse FSR 4. Then restart the game.\r\n";
+const NOEXCUSE_SAYS: &str = "NoExcuse-FG is not part of Mars. Its licence allows personal use only.\r\n\r\n\
+In the Mars launcher, pick FSR 4 as the FSR frame generation model and press Yes: Mars downloads it, sets it up in this folder\r\n\
+and starts the game with it. Pick FSR 3.1 to stop using it.\r\n\
+To place the files yourself instead, follow the steps under \"Add-on files\" in the launcher's Help.\r\n";
 
 /// The two folders the player fills, each saying what goes into it.
 pub(super) fn folders(home: &Path) {
@@ -49,16 +47,6 @@ pub(super) fn remove(native: &Path) -> Result<()> {
         }
     }
     std::fs::remove_file(&note).with_context(|| format!("deleting {}", note.display()))
-}
-
-/// NoExcuse-FG's files, if `settings` (the game's `settings.ini`) asks for it and it is there.
-fn noexcuse(home: &Path, settings: Option<&Path>) -> Vec<PathBuf> {
-    let asked = settings.and_then(|file| suspect_hle::settings::layer_value(file, "fsr_fg_model")).as_deref() == Some("noexcuse");
-    let folder = home.join("noexcuse-fg");
-    if !asked || !folder.join(FRAMES).is_file() {
-        return Vec::new();
-    }
-    [FRAMES, "rdna3_mlfg.ini", "fsr402_core.dll"].iter().map(|name| folder.join(name)).filter(|path| path.is_file()).collect()
 }
 
 /// First in a settings file of OptiScaler's whose `[FrameGen]` Mars wrote.
@@ -98,7 +86,7 @@ fn asked_frames<'a>(settings: Option<&Path>, optifg: Option<&'a str>) -> Option<
 /// Puts OptiScaler there. What goes wrong is said and leaves the game without it.
 pub(super) fn start(native: &Path, home: &Path, settings: Option<&Path>, optifg: Option<&str>, vulkan: bool) {
     let proxy = if vulkan { "winmm.dll" } else { "dxgi.dll" };
-    match put(native, &home.join("optiscaler"), proxy, &noexcuse(home, settings)) {
+    match put(native, &home.join("optiscaler"), proxy) {
         Ok(()) => {
             println!("native         OptiScaler: beside the game's program as {proxy}");
             let file = native.join(INI);
@@ -113,7 +101,7 @@ pub(super) fn start(native: &Path, home: &Path, settings: Option<&Path>, optifg:
     }
 }
 
-fn put(native: &Path, from: &Path, proxy: &str, instead: &[PathBuf]) -> Result<()> {
+fn put(native: &Path, from: &Path, proxy: &str) -> Result<()> {
     if !from.join(DLL).is_file() {
         bail!("{} is not there", from.join(DLL).display());
     }
@@ -128,11 +116,6 @@ fn put(native: &Path, from: &Path, proxy: &str, instead: &[PathBuf]) -> Result<(
         if entry.file_type()?.is_file() && (lower.ends_with(".dll") || lower.ends_with(".ini")) {
             files.push((if name.eq_ignore_ascii_case(DLL) { proxy.to_owned() } else { name }, entry.path()));
         }
-    }
-    for path in instead {
-        let Some(name) = path.file_name().and_then(OsStr::to_str) else { continue };
-        files.retain(|(other, _)| !other.eq_ignore_ascii_case(name));
-        files.push((name.to_owned(), path.clone()));
     }
     // What is there already is not ours, and stays.
     files.retain(|(name, _)| !native.join(name).exists());
@@ -173,15 +156,14 @@ mod tests {
         for name in [DLL, INI, FRAMES, "libxess.dll", "setup_windows.bat"] {
             std::fs::write(home.join("optiscaler").join(name), "opti").unwrap();
         }
-        std::fs::write(home.join("noexcuse-fg").join(FRAMES), "noexcuse").unwrap();
-        std::fs::write(home.join("settings.ini"), "fsr_fg_model = noexcuse\r\n").unwrap();
+                std::fs::write(home.join("settings.ini"), "frame_generator = fsr\r\n").unwrap();
         std::fs::write(native.join("libxess.dll"), "another's").unwrap();
         folders(&home);
         assert!(home.join("noexcuse-fg").join(README).is_file() && home.join("optiscaler").join(README).is_file());
         let says = |name: &str| std::fs::read_to_string(native.join(name)).ok();
 
         start(&native, &home, Some(&home.join("settings.ini")), None, false);
-        assert_eq!([says("dxgi.dll"), says(FRAMES), says("libxess.dll")], ["opti", "noexcuse", "another's"].map(|s| Some(s.to_owned())));
+        assert_eq!([says("dxgi.dll"), says(FRAMES), says("libxess.dll")], ["opti", "opti", "another's"].map(|s| Some(s.to_owned())));
         assert_eq!(says("setup_windows.bat"), None);
         // (The instructions stay in their folder.)
         assert_eq!(says(README), None);

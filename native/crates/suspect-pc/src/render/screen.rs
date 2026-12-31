@@ -690,6 +690,8 @@ impl Sheet {
 struct Flight {
     allocator: ID3D12CommandAllocator,
     list: ID3D12GraphicsCommandList7,
+    /// It records; a present that failed half way leaves it so.
+    open: bool,
     until: u64,
     pictures: Vec<Arc<Tex>>,
     keeps: Vec<Box<dyn std::any::Any + Send>>,
@@ -776,7 +778,7 @@ impl Air {
                     list.Close().map_err(err("the present's list"))?;
                     (allocator, list.cast::<ID3D12GraphicsCommandList7>().map_err(err("a list that knows barriers"))?)
                 };
-                self.all.push(Flight { allocator, list, until: 0, pictures: Vec::new(), keeps: Vec::new() });
+                self.all.push(Flight { allocator, list, open: false, until: 0, pictures: Vec::new(), keeps: Vec::new() });
                 self.all.len() - 1
             }
         };
@@ -786,21 +788,31 @@ impl Air {
         f.keeps.clear();
         // SAFETY: the card is through with both.
         unsafe {
+            // (One that is open does not begin anew, and every later present would fail on it. What is in it goes nowhere. After VODKA's Hustler,
+            // `render/screen.rs`.)
+            if std::mem::take(&mut f.open) {
+                let _ = f.list.Close();
+            }
             f.allocator.Reset().map_err(err("the present's list again"))?;
             f.list.Reset(&f.allocator, None).map_err(err("the present's list again"))?;
         }
+        f.open = true;
         Ok(i)
     }
 
     /// The list at `i` goes to the card.
     fn fly(&mut self, i: usize, queue: &ID3D12CommandQueue) -> Result<(), String> {
         let f = &mut self.all[i];
-        self.n += 1;
-        f.until = self.n;
         // SAFETY: a list of ours, closed here; what it uses is kept with it.
         unsafe {
-            f.list.Close().map_err(err("the present's list closes"))?;
-            queue.ExecuteCommandLists(&[Some(f.list.cast().map_err(err("the present's list"))?)]);
+            let closed = f.list.Close();
+            f.open = false;
+            closed.map_err(err("the present's list closes"))?;
+            let list = f.list.cast().map_err(err("the present's list"))?;
+            // (Only now: nobody is to wait for a list the card never gets.)
+            self.n += 1;
+            f.until = self.n;
+            queue.ExecuteCommandLists(&[Some(list)]);
             queue.Signal(&self.fence, self.n).map_err(err("a present"))
         }
     }
@@ -940,10 +952,13 @@ impl Chain {
     /// The engine's picture has another size or format. (The card is through with every present.)
     fn change(&mut self, device: &ID3D12Device, size: [u32; 2], format: DXGI_FORMAT) -> Result<(), String> {
         self.targets.clear();
+        // (It has no size before it has all its buffers: if one cannot be had, the next present asks again.)
+        self.size = [0; 2];
         // SAFETY: nobody has a buffer any more.
         unsafe { self.swap.ResizeBuffers(self.buffers, size[0], size[1], format, flags(self.tears, self.holds.is_some())) }.map_err(err("a window's buffers in another size"))?;
-        (self.size, self.format) = (size, format);
+        self.format = format;
         self.take(device)?;
+        self.size = size;
         tracing::info!("PC renderer: the window shows {}x{} of format {} now", size[0], size[1], format.0);
         Ok(())
     }

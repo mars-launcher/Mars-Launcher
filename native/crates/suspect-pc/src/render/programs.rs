@@ -141,8 +141,10 @@ impl Programs {
 
     /// Has the driver compile what is in this PC's own list ([`super::met`]) and not kept yet: some pipelines more after each run. How many that were.
     pub(crate) fn keep(&self, list: &Path) -> usize {
-        let all = created::pipelines(list).unwrap_or_default();
-        all.iter().filter(|of| self.pipelines.keep(of, false) == Ok(true)).count()
+        let mut new = 0;
+        // (One at a time: the list of a long play has tens of thousands.)
+        let _ = created::each_of(list, |of| new += usize::from(self.pipelines.keep(&of, false) == Ok(true)));
+        new
     }
 
     /// A turn of the pipelines is over ([`Pipelines::turn`]). Now and then it is written down what was drawn with lately.
