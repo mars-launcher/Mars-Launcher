@@ -9,6 +9,8 @@ use super::card;
 use super::files::Files;
 
 const USUAL: u32 = 85;
+/// The card's own line is no lower: the game fills its budget with textures on purpose, and to let them go early only has them read again.
+const CARD: u32 = 95;
 /// The least between two times it lets things go.
 const AGAIN: Duration = Duration::from_secs(30);
 /// So many percent below the line it counts as crossed anew the next time.
@@ -77,7 +79,8 @@ impl Guard {
         let (ram, vram) = (ram(), card::memory_used());
         let ram_used = ram.map_or(0, |[all, free]| percent(all.saturating_sub(free), all));
         let vram_used = vram.map_or(0, |[used, room]| percent(used, room));
-        let Some(anew) = self.due(ram_used.max(vram_used), Instant::now()) else { return };
+        let used = if vram_used >= CARD { ram_used.max(vram_used) } else { ram_used };
+        let Some(anew) = self.due(used, Instant::now()) else { return };
         let (textures, bytes, rows) = files.let_go();
         // (Where there was nothing to let go, that is said once.)
         if anew || textures > 0 || rows > 0 {
@@ -85,7 +88,7 @@ impl Guard {
             let vram_free = vram.map_or(0, |[used, room]| room.saturating_sub(used) >> 20);
             tracing::warn!(
                 "PC renderer: memory guard: {ram_used}% of the PC's RAM is in use ({ram_free} MiB free) and {vram_used}% of the card's budget ({vram_free} \
-                 MiB free), the line is {}%: {textures} textures nobody shows went ({} MiB) and {} MiB of buffers for rows",
+                 MiB free), the line is {}% (at least 95% for the card): {textures} textures nobody shows went ({} MiB) and {} MiB of buffers for rows",
                 self.line,
                 bytes >> 20,
                 rows >> 20
