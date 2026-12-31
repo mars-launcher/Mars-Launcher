@@ -175,8 +175,8 @@ const own=()=>card.maker===MINE.maker&&card.small===MINE.small&&card.fam===MINE.
 const cardName=()=>own()?HOST.card.name.replace(/^(AMD|NVIDIA|Intel\(R\)|Intel) /,''):`${card.maker} ${card.fam}`;
 const gb=()=>own()?`${Math.round(HOST.card.mb/1024)} GB`:card.small?'8 GB or less':'over 8 GB';
 function side(){const g=load(0);$('#gauge').innerHTML=`<h3>Impact estimate</h3><div class="gauge"><div class="ring" style="--p:${Math.round(g*100)}%" role="img" aria-label="Graphics card load: ${word(g)}"><div><span>GPU load</span><b>${word(g)}</b></div></div><div class="legend">${[2,1,3].map(j=>`<div>${PARTS[j]}<b>${word(load(j))}</b></div>`).join('')}</div></div><p class="fine">A rough guide from your settings, not a measured frame rate.</p>`;
- const[m,m2]=GLOW[card.maker],H=$('#hw');H.style.cssText=`--m:${m};--m2:${m2}`;
- H.innerHTML=`<h4></h4><div class="body">${board(card.maker)}<p></p></div><div class="tip2"></div>`;
+ const H=$('#hw');
+ H.innerHTML=`<h4></h4><div class="body">${board(card.maker)}${die(card.fam)}<p></p></div><div class="tip2"></div>`;
  H.querySelector('h4').textContent=`${cardName()} • ${card.fam}`;
  H.querySelector('p').textContent=`Card memory: ${gb()}. ${card.fam==='Polaris 20'?'Mars cannot start on this card yet.':card.small?'Textures that do not fit move to PC memory.':'Full-size textures fit.'}`;
  H.querySelector('.tip2').textContent=V.ray_tracing==='Off'?`Ray tracing is off. Ares: ${V.ares}.`:'Ray tracing is on. It costs the most frames.';
@@ -247,7 +247,6 @@ function help(){const G=$('#guide'),J=$('#jump'),put=(e,t)=>(e.textContent=t,e);
 /* ---------- graphics card ---------- */
 const FAM={AMD:[['RDNA 4','RX 9000 cards'],['RDNA 3','RX 7000 cards'],['RDNA 2','RX 6000 cards'],['Polaris 20','RX 570 and RX 580']],
  NVIDIA:[['Blackwell','RTX 50 cards'],['Ada Lovelace','RTX 40 cards'],['Ampere','RTX 30 cards'],['Turing','RTX 20 cards']],Intel:[['Battlemage','Arc B cards'],['Alchemist','Arc A cards']]};
-const GLOW={AMD:['#d92b20','#ff6b55','rgba(255,58,36,.55)'],NVIDIA:['#4f8a0c','#9bdc3a','rgba(118,185,0,.48)'],Intel:['#0f68c4','#5fb6ff','rgba(20,130,255,.52)']};
 /* The biggest chip of each architecture. g: engine blocks across and down, u: units across and down in each, m: memory channels, k: where its fast memory sits */
 const DIE={'RDNA 4':{g:[2,2],u:[8,2],m:8,k:'side'},'RDNA 3':{g:[2,3],u:[8,2],m:12,k:'chips'},'RDNA 2':{g:[2,2],u:[10,2],m:8,k:'side'},'Polaris 20':{g:[2,2],u:[3,3],m:8},
  Blackwell:{g:[6,2],u:[4,4],m:16,k:'mid',l:15},'Ada Lovelace':{g:[6,2],u:[3,4],m:12,k:'mid',l:15},Ampere:{g:[4,2],n:7,u:[4,3],m:12,k:'mid',l:8},Turing:{g:[3,2],u:[4,3],m:12,k:'mid',l:8},Battlemage:{g:[5,1],u:[1,4],m:6,k:'mid',l:18},Alchemist:{g:[4,2],u:[2,2],m:8,k:'mid',l:15}};
@@ -262,10 +261,10 @@ function board(m){const c=m==='AMD'?[60,154,248]:[80,228],r=m==='AMD'?35:40,fan=
 function profile(){const s=card.small,old=card.fam==='Polaris 20';
  Object.assign(V,{upscaler:nv()?'DLSS':'FSR',upscaler_mode:old?'Balanced':'Quality',ray_tracing:s?'Off':'Ray tracing',texture_detail:s?'1 level down':'Full',rrb:s?'On':'Off',console:s?'Series S':'Auto',ram_trim:s?'Soft':'Driver cache',frame_generator:ownFrames()?'DLSS':'FSR',frame_generation:'Off',distant_rt_shadows:s?'Off':'On',picture_preset:'Custom'});
  if(JSON.stringify(card)===JSON.stringify(savedCard))Object.assign(V,saved);if(!shows(S[at]))at='picture_preset';cards();after()}
-function cards(){const c=$('#card'),[m,m2,g]=GLOW[card.maker];c.style.cssText=`--m:${m};--m2:${m2}`;
+function cards(){const c=$('#card');
  const radio=(box,items)=>{const B=$(box),h=B.contains(document.activeElement)?document.activeElement.dataset.id:0;B.innerHTML='';items.forEach(([id,cls,html,on,f])=>{const b=el('button',cls,html);b.setAttribute('role','radio');b.setAttribute('aria-checked',on);b.dataset.id=id;b.onclick=f;B.append(b)});if(h)B.querySelector(`[data-id="${h}"]`)?.focus({preventScroll:true})};
  const M=$('#makers');if(!M.children.length)radio('#makers',Object.keys(FAM).map(k=>[k,'glass maker',board(k)+`<b>${k}</b>`,false,()=>{if(card.maker!==k){card={maker:k,small:false,fam:FAM[k][k==='AMD'?2:0][0]};profile()}}]));
- [...M.children].forEach(b=>{const[x,y,z]=GLOW[b.dataset.id];b.style.cssText=`--m:${x};--m2:${y};--g:${z}`;b.setAttribute('aria-checked',b.dataset.id===card.maker)});
+ [...M.children].forEach(b=>{b.setAttribute('aria-checked',b.dataset.id===card.maker)});
  const chips=n=>`<span class="chips">${[...Array(8)].map((_,i)=>`<i class="${i<n?'f':''}"></i>`).join('')}</span>`;
  radio('#size',[['big','opt mem',`<div><b>${card.maker}</b><span>More than 8 GB</span></div>${chips(8)}`,!card.small,()=>{card.small=false;if(card.fam==='Polaris 20')card.fam='RDNA 2';profile()}],['small','opt mem',`<div><b>${card.maker} 8 GB</b><span>8 GB or less</span></div>${chips(4)}`,card.small,()=>{card.small=true;profile()}]]);
  radio('#fam',FAM[card.maker].map(([f,s])=>[f,'opt',`${die(f)}<div><b>${f}</b><span>${s}</span></div>`,card.fam===f,()=>{card.fam=f;if(f==='Polaris 20')card.small=true;profile()}]));
