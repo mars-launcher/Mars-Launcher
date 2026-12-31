@@ -807,6 +807,7 @@
         "look.start.ares.performance": "performance",
         "look.start.ares.balanced": "équilibré",
         "look.start.ares.quality": "qualité",
+        "look.start.ares.mock": "mock ray tracing",
         "look.start.mip_bias.about": "Le niveau de texture que lisent les échantillonneurs du titre : sous 0 plus net (et plus de scintillement), au-dessus plus doux. Auto (DLSS) suit le conseil de NVIDIA pour l'échelle de rendu, Auto doux la moitié ; Désactivé garde celui du titre. Immédiat pour les échantillonneurs créés ensuite.",
         "look.start.mip_bias.auto": "Auto (DLSS)",
         "look.start.mip_bias.auto_soft": "Auto doux",

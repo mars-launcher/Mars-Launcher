@@ -33,7 +33,7 @@
  ["Lighting system","",[
   {"k":"ray_tracing","l":"Lighting","c":["Ray tracing","Off"],"d":"Ray tracing","t":"Ray tracing is the game's own light. Off takes much less of your card's work: Ares and the light estimate below light rooms and shade then.","i":[3,1,2,1],"s":"s:ray_tracing","v":["hardware","off"]}]],
  ["Ares","",[
-  {"k":"ares","l":"Ares","c":["Off","Performance","Balanced","Quality"],"d":"Balanced","t":"Light and shade of what stands close by, worked out from the picture. Walls tint the floor before them, and corners are dark. Works while Lighting is Off.","i":[1,0,1,0],"s":"s:ares","v":["off","performance","balanced","quality"]},
+  {"k":"ares","l":"Ares","c":["Off","Performance","Balanced","Quality","Mock ray tracing"],"d":"Balanced","t":"Light and shade of what stands close by, worked out from the picture. Walls tint the floor before them, and corners are dark. Works while Lighting is Off.","i":[1,0,1,0],"s":"s:ares","v":["off","performance","balanced","quality","mock"]},
   {"k":"ares_bounce","l":"Colour bounce","c":["Off","50%","100%","150%"],"d":"100%","t":"How much light bright things send to what stands next to them. Needs Ares.","i":[1,0,0,0],"s":"s:ares_bounce","v":["off","50%","100%","150%"]},
   {"k":"ares_contact","l":"Contact shadows","c":["Off","50%","100%","150%"],"d":"150%","t":"How dark corners are, and the ground under things. Needs Ares.","s":"s:ares_contact","v":["off","50%","100%","150%"]}]],
  ["Ray tracing","",[

@@ -803,6 +803,7 @@
         "look.start.ares.performance": "výkon",
         "look.start.ares.balanced": "vyvážené",
         "look.start.ares.quality": "kvalita",
+        "look.start.ares.mock": "mock ray tracing",
         "look.start.mip_bias.about": "Posouvá úroveň detailů, kterou vzorkovače textur vybírají. Hodnoty pod 0 zvyšují ostrost i mihotání, hodnoty nad 0 textury zjemňují. Auto (DLSS) se řídí doporučením NVIDIA pro měřítko vykreslování, Auto (jemnější) použije poloviční posun. Vypnuto ponechá hodnotu hry. Platí ihned pro nově vytvořené vzorkovače.",
         "look.start.mip_bias.auto": "Auto (DLSS)",
         "look.start.mip_bias.auto_soft": "Auto (jemnější)",

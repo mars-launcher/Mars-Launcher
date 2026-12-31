@@ -804,6 +804,7 @@
         "look.start.ares.performance": "prestazioni",
         "look.start.ares.balanced": "bilanciato",
         "look.start.ares.quality": "qualità",
+        "look.start.ares.mock": "mock ray tracing",
         "look.start.mip_bias.about": "Quale livello di texture leggono i campionatori del titolo: sotto 0 più nitido (e più sfarfallio), sopra 0 più morbido. Auto (DLSS) segue il consiglio di NVIDIA per la scala di rendering, Auto morbido la metà; Off lascia quello del titolo. Subito per i campionatori creati da allora.",
         "look.start.mip_bias.auto": "Auto (DLSS)",
         "look.start.mip_bias.auto_soft": "Auto morbido",

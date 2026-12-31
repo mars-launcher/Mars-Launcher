@@ -801,6 +801,7 @@
         "look.start.ares.performance": "производительность",
         "look.start.ares.balanced": "баланс",
         "look.start.ares.quality": "качество",
+        "look.start.ares.mock": "mock ray tracing",
     "look.start.mip_bias.about": "Какой уровень текстуры читают сэмплеры игры: ниже 0 резче (и больше мерцания), выше 0 мягче. «Авто (DLSS)» следует совету NVIDIA для масштаба рендеринга, «Авто мягко» — половине его; «Выкл.» оставляет игровое. Действует сразу для сэмплеров, созданных после.",
     "look.start.mip_bias.auto": "Авто (DLSS)",
     "look.start.mip_bias.auto_soft": "Авто мягко",

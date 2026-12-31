@@ -20,6 +20,8 @@ pub(crate) enum Tier {
     Performance,
     Balanced,
     Quality,
+    /// "Mock ray tracing": as far and as closely as Ares goes. Not rays: it sees what is on the screen only.
+    Mock,
 }
 
 /// What a tier does.
@@ -42,6 +44,7 @@ impl Tier {
     /// From the setting's number.
     pub(crate) fn of(choice: f64) -> Tier {
         match choice {
+            c if c >= 3.5 => Tier::Mock,
             c if c >= 2.5 => Tier::Quality,
             c if c >= 1.5 => Tier::Balanced,
             c if c >= 0.5 => Tier::Performance,
@@ -55,6 +58,7 @@ impl Tier {
             Tier::Performance => Some(Does { slices: 1, steps: 4, reach: 4.0, frames: 24, smooths: 2, wide: false }),
             Tier::Balanced => Some(Does { slices: 2, steps: 6, reach: 6.0, frames: 20, smooths: 2, wide: false }),
             Tier::Quality => Some(Does { slices: 3, steps: 10, reach: 8.0, frames: 16, smooths: 3, wide: true }),
+            Tier::Mock => Some(Does { slices: 4, steps: 16, reach: 14.0, frames: 16, smooths: 3, wide: true }),
         }
     }
 }

@@ -14,16 +14,16 @@ const AT_ITS_BEST: Wanted = Wanted { tier: Tier::Quality, share: 1.0, bounce: 1.
 
 #[test]
 fn a_tier_costs_more_than_the_one_below() {
-    let all = [Tier::Performance, Tier::Balanced, Tier::Quality].map(|t| t.does().expect("it does something"));
+    let all = [Tier::Performance, Tier::Balanced, Tier::Quality, Tier::Mock].map(|t| t.does().expect("it does something"));
     assert!(all.windows(2).all(|w| w[0].slices * w[0].steps < w[1].slices * w[1].steps && w[0].smooths <= w[1].smooths));
-    assert_eq!([all[0].wide, all[2].wide], [false, true], "only the best one looks at more points for each pixel");
+    assert_eq!([all[0].wide, all[2].wide, all[3].wide], [false, true, true], "only the best ones look at more points for each pixel");
     assert!(Tier::Off.does().is_none());
 }
 
 #[test]
 fn the_choice_is_read_and_what_is_no_choice_is_the_nearest() {
-    assert_eq!([0.0, 1.0, 2.0, 3.0].map(Tier::of), [Tier::Off, Tier::Performance, Tier::Balanced, Tier::Quality]);
-    assert_eq!([-1.0, 9.0, f64::NAN].map(Tier::of), [Tier::Off, Tier::Quality, Tier::Off]);
+    assert_eq!([0.0, 1.0, 2.0, 3.0, 4.0].map(Tier::of), [Tier::Off, Tier::Performance, Tier::Balanced, Tier::Quality, Tier::Mock]);
+    assert_eq!([-1.0, 9.0, f64::NAN].map(Tier::of), [Tier::Off, Tier::Mock, Tier::Off]);
 }
 
 #[test]

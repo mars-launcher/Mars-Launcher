@@ -804,6 +804,7 @@
         "look.start.ares.performance": "performans",
         "look.start.ares.balanced": "dengeli",
         "look.start.ares.quality": "kalite",
+        "look.start.ares.mock": "mock ray tracing",
         "look.start.mip_bias.about": "Oyunun örnekleyicilerinin hangi doku seviyesini okuduğu: 0'ın altı daha keskin (ve daha çok titreme), üstü daha yumuşak. Otomatik (DLSS) işleme ölçeği için NVIDIA'nın önerisini, Otomatik yumuşak onun yarısını izler; Kapalı oyununkini bırakır. Sonradan yapılan örnekleyiciler için hemen etkili.",
         "look.start.mip_bias.auto": "Otomatik (DLSS)",
         "look.start.mip_bias.auto_soft": "Otomatik yumuşak",

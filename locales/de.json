@@ -807,6 +807,7 @@
         "look.start.ares.performance": "Leistung",
         "look.start.ares.balanced": "ausgewogen",
         "look.start.ares.quality": "Qualität",
+        "look.start.ares.mock": "mock ray tracing",
         "look.start.mip_bias.about": "Welche Texturstufe die Sampler des Titels lesen: unter 0 schärfer (und mehr Flimmern), über 0 weicher. Auto (DLSS) folgt NVIDIAs Rat für die Renderskala, Auto weich der Hälfte davon; Aus lässt den des Titels. Wirkt sofort für die danach erstellten Sampler.",
         "look.start.mip_bias.auto": "Auto (DLSS)",
         "look.start.mip_bias.auto_soft": "Auto weich",

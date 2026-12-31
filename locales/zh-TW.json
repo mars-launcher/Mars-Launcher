@@ -806,6 +806,7 @@
         "look.start.ares.performance": "效能",
         "look.start.ares.balanced": "平衡",
         "look.start.ares.quality": "品質",
+        "look.start.ares.mock": "mock ray tracing",
         "look.start.mip_bias.about": "遊戲取樣器讀取的紋理層級：低於 0 更銳利（閃爍也更多），高於 0 更柔和。自動（DLSS）依 NVIDIA 對算繪比例的建議，自動柔和取其一半；關閉則保留遊戲自己的。對之後建立的取樣器立即生效。",
         "look.start.mip_bias.auto": "自動（DLSS）",
         "look.start.mip_bias.auto_soft": "自動柔和",

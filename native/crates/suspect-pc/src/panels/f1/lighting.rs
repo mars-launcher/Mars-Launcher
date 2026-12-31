@@ -20,6 +20,7 @@ pub(super) const ARES: &[(&str, &str)] = &[
     ("off", "menu.choice.off"),
     ("performance", "look.start.ares.performance"),
     ("quality", "look.start.ares.quality"),
+    ("mock", "look.start.ares.mock"),
 ];
 /// What near things send (`SUSPECT_NATIVE_ARES_BOUNCE`), and the shade they make (`SUSPECT_NATIVE_ARES_CONTACT`).
 pub(super) const ARES_BOUNCE: &[(&str, &str)] = &[("100%", "100%"), ("off", "menu.choice.off"), ("50%", "50%"), ("150%", "150%")];
