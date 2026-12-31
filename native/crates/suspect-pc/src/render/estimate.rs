@@ -318,7 +318,7 @@ impl Passes {
 }
 
 /// What our programs wrote is there for the next; with `all` what anybody did before is over (a mirror's pixels read our cells).
-fn barrier(list: &ID3D12GraphicsCommandList7, all: bool) {
+pub(super) fn barrier(list: &ID3D12GraphicsCommandList7, all: bool) {
     let (sync, access) = if all {
         (D3D12_BARRIER_SYNC_ALL, D3D12_BARRIER_ACCESS_COMMON)
     } else {

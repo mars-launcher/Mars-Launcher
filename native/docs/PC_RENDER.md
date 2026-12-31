@@ -637,24 +637,28 @@ shadows of far lights by rays (`distant_rt_shadows`), the light in the depth of 
 (`leave_out`). What they write stays as it was. Without rays the memory of the layer one sees through is left out as well: glasses glow indoors with it.
 A left-out draw counts as `left out` in the log's line of counts.
 
-The rows under F1 > Stats panel > Pass profiler are the switches that count at once. What has none, and why:
+The rows under F1 > Stats panel > Pass profiler are the switches that count at once.
 
-* **Reflections as a whole.** Some passes of that chain (the ray bins and tile lists) write how many groups the later ones run, and so do the opaque resolves. Without them
-  those numbers come from old memory, which could stop the card: none of them may be left out. What can be done is to make the finished picture black behind the last of
-  them. For the three plain resolves (`rr/own.rs`) it is known where that picture is, but they run with Ray Reconstruction alone. Of the resolves over time and the passes
-  that make the picture larger, which run otherwise, the outputs are not known. The engine's own `reflection_quality` makes its pictures and lists anew when it changes, and
-  players' games ended at that, so it waits for the next start. With ray tracing off, `reflection_estimate` takes away the work that fills in for rays, and the image is cleared.
-* **Fog and light in the air as a whole.** Two programs that write scattered light into volumes are known. Making that black leaves what the air swallows, which would be dark
-  haze. Which program lays the fog over the picture is not known, nor whether its alpha is what gets through (then nothing would be 0, 0, 0, 1). The program that sorts the
-  fog's tiles writes how many groups run, so it has to stay. `water_light` and the engine's `volumetrics_quality` count at once.
+### Reflections and fog
 
-`SUSPECT_NATIVE_PC_RENDER_EFFECTS_LOG=1` (`effects_log.rs`) writes both down in one run: for each program of the reflections and each that has a volume, once in each phase, all
-textures it reads and writes with their sizes and formats, its targets and how it is blended.
+`cleared.rs`, the rows `reflections` and `fog`. The programs of both chains go on, as some write how many groups later ones run (the ray bins, the tile lists, the opaque resolves, the
+fog's tiles): without them those numbers would come from old memory, which could stop the card. What they made is cleared right behind them, in the same list.
+
+* **Reflections.** Behind each resolve seen in a run (opaque, the filter that puts its result back, glass, water) and the three in their place with Ray Reconstruction the picture is black,
+  which is also what the engine writes where nothing is mirrored. The opaque one is what the next frame starts from, so after the switch is on again reflections come back over some frames.
+  Resolves of other quality levels are not known by their entries: with those the switch does nothing.
+* **Fog.** The program `577248728544d74b` lays all of it over what one does not see through, as `behind * through + light`, and writes nothing else; where there is no fog it leaves the picture
+  alone. It is not recorded. Glass, water and smoke ask the air's two volumes on their own: behind `e10bafd88a7467ad` its light is 0, behind `914e86141fa3b37f` 1 of what is behind gets through.
+  Clouds that come out of the same march go with it.
+
+The engine's own `reflection_quality` makes its pictures and lists anew when it changes, and players' games ended at that, so it waits for the next start.
+`SUSPECT_NATIVE_PC_RENDER_EFFECTS_LOG=1` (`effects_log.rs`) writes down what the entries above were read from: for each program of the reflections and each that has a volume, once in each
+phase, all textures it reads and writes with their sizes and formats, its targets and how it is blended.
 
 ### Shadow maps
 
 `shadows.rs`, the row `shadow_maps`. The draws look like those of the picture's own depth, but the engine records shadows in phases of their own (numbers 21 to 26 and 48 of
-`RenderPhases::names`), and each phase by one thread: `engine/order.rs`, through which every phase is called, keeps the number of the one its thread is in. If that hook is not in,
+`RenderPhases::names`; in a run 21 and 23 to 26 drew into depth alone, 22 and 48 had nothing to log), and each phase by one thread: `engine/order.rs`, through which every phase is called, keeps the number of the one its thread is in. If that hook is not in,
 the switch does nothing.
 
 Only the draw call is left out: targets, barriers and arguments are recorded, clears, copies and dispatches stay. A draw stays as well if it does not ask what depth is there (it

@@ -758,6 +758,8 @@ pub(crate) mod vrs;
 use vrs::Vrs;
 #[path = "shadows.rs"]
 pub(crate) mod shadows;
+#[path = "cleared.rs"]
+mod cleared;
 #[path = "effects_log.rs"]
 mod effects_log;
 
@@ -1395,6 +1397,10 @@ impl Recorder {
             }
             if let Some(role) = role {
                 self.follow(&list, pipe, &made.plan, role);
+            }
+            if super::light::left_out(super::light::AIR | super::light::REFLECTIONS) && self.clear_behind(&list, pipe) {
+                // (What Ray Reconstruction's passes would make of it is not wanted either.)
+                return;
             }
             if rr::on() {
                 self.even_out(pipe);

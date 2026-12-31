@@ -19,8 +19,12 @@ const DISTANT: u8 = 2;
 const PASSES: u8 = 4;
 /// What the frames before had of the layer one sees through: without rays glasses glow indoors with it.
 const GLASS: u8 = 8;
+/// Fog, haze and light in the air: laid over the picture by one program, which is not recorded; the rest is cleared ([`super::recorder`], `cleared.rs`).
+pub(super) const AIR: u8 = 16;
+/// All that is mirrored: only cleared, there.
+pub(super) const REFLECTIONS: u8 = 32;
 
-const PARTS: [(u64, u8); 9] = [
+const PARTS: [(u64, u8); 10] = [
     (0x5dc3_b259_8662_2949, WATER),
     (0x6f22_5b64_1c5b_0708, WATER),
     (0xa1b2_0bc4_7e3c_9597, DISTANT),
@@ -30,6 +34,7 @@ const PARTS: [(u64, u8); 9] = [
     (0x0238_4a60_fda6_f2d0, PASSES),
     (0x731a_3917_1b56_8298, PASSES),
     (0x3499_2f2b_65a7_89a5, GLASS),
+    (0x5772_4872_8544_d74b, AIR),
 ];
 
 /// Which of them the player leaves out.
@@ -52,6 +57,8 @@ pub(crate) fn set(of: Light, value: Option<f64>) {
         Light::DistantShadows => DISTANT,
         Light::Water => WATER,
         Light::Passes => PASSES,
+        Light::Fog => AIR,
+        Light::Mirrored => REFLECTIONS,
     };
     if keep { WITHOUT.fetch_and(!part, Relaxed) } else { WITHOUT.fetch_or(part, Relaxed) };
 }
@@ -112,6 +119,16 @@ mod tests {
         assert_eq!(now(), [false, true, false]);
         set(Light::DistantShadows, Some(1.0));
         assert_eq!(now(), [false; 3]);
+        // Fog has a program that is left out; reflections have none, they are cleared.
+        assert_eq!((of(PARTS[9].0), PARTS.iter().filter(|p| p.1 == REFLECTIONS).count()), (AIR, 0));
+        assert!(!left_out(AIR | REFLECTIONS));
+        set(Light::Fog, Some(0.0));
+        assert!(left_out(AIR) && !left_out(REFLECTIONS) && left_out(AIR | REFLECTIONS));
+        set(Light::Mirrored, Some(0.0));
+        set(Light::Fog, None);
+        assert!(!left_out(AIR) && left_out(REFLECTIONS));
+        set(Light::Mirrored, Some(1.0));
+        assert!(!left_out(AIR | REFLECTIONS));
         // Shadow maps are drawn unless the player says so.
         assert!(!no_shadows());
         set(Light::ShadowMaps, Some(0.0));

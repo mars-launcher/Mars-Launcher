@@ -271,7 +271,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
         &[
             (
                 "look.section.effects",
-                &["+vignette", "+aim_vignette", "+darkening_strength", "+screen_gradient", "+screen_overlay", "+lens_flare", "+depth_of_field", "+heat_haze", "+post_effects", "+weather"],
+                &["+vignette", "+aim_vignette", "+darkening_strength", "+screen_gradient", "+screen_overlay", "+lens_flare", "+depth_of_field", "+heat_haze", "+post_effects", "+reflections", "+fog", "+weather"],
             ),
             ("look.section.blur", &["motion_blur", "motion_blur_limit", "motion_blur_scale"]),
         ],
@@ -370,6 +370,8 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
                     "+reflection_estimate",
                     "+distant_rt_shadows",
                     "+shadow_maps",
+                    "+reflections",
+                    "+fog",
                     "directional_screen_space_shadow_quality",
                     "+water_light",
                     "volumetrics_quality",

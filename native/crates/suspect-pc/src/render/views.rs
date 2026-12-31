@@ -846,6 +846,13 @@ impl Views {
         self.says(slot, 0, 0, 0, 0);
     }
 
+    /// Writes a view of all of a texture's first level, for shaders to write it, into a `slot` of the ring; and gives what a clear by it wants. The
+    /// texture lives as long as the list that is recorded.
+    pub(crate) fn written_whole(&self, slot: u32, resource: &ID3D12Resource) -> (D3D12_GPU_DESCRIPTOR_HANDLE, D3D12_CPU_DESCRIPTOR_HANDLE) {
+        self.texture(slot, resource, None, true);
+        (self.seen.card(slot), self.plain.at(slot))
+    }
+
     /// Writes the title's sampler into its slot.
     fn sampler(&self, slot: u32, words: &[u32; 13]) {
         if slot < SAMPLER_SLOTS {

@@ -153,6 +153,8 @@ The rows players change most (each is in its own tab too), then the pinned rows 
 | Depth of field | menu `depth_of_field` | works |
 | Heat haze | menu `heat_haze` | works |
 | Screen effects, all | menu `post_effects` | works, at once: leaves out all of the above but the aim and speed vignette (`engine/effects.rs`) |
+| Reflections | menu `reflections` | works, at once (`render/cleared.rs`); not yet seen in the game |
+| Fog and haze | menu `fog` | works, at once (`render/cleared.rs`); not yet seen in the game |
 | Weather | menu `weather` | works |
 
 ### Motion blur

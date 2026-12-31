@@ -583,6 +583,8 @@ pub(super) const STARTS: &[Start] = &[
     Start { key: "leave_out", store: Store::Menu, values: super::lighting::LEAVE_OUT, first: Some("SUSPECT_NATIVE_LEAVE_OUT") },
     Start { key: "distant_rt_shadows", store: Store::Menu, values: ON_OFF, first: Some("SUSPECT_NATIVE_DISTANT_RT_SHADOWS") },
     Start { key: "shadow_maps", store: Store::Menu, values: ON_OFF, first: Some("SUSPECT_NATIVE_SHADOW_MAPS") },
+    Start { key: "reflections", store: Store::Menu, values: ON_OFF, first: Some("SUSPECT_NATIVE_REFLECTIONS") },
+    Start { key: "fog", store: Store::Menu, values: ON_OFF, first: Some("SUSPECT_NATIVE_FOG") },
     Start { key: "repainted_textures", store: Store::Menu, values: super::lighting::REPAINTED, first: None },
     Start { key: "chroma_scrub", store: Store::Menu, values: OFF_ON, first: Some("SUSPECT_NATIVE_AMBIENT_CHROMA_SCRUB") },
     Start { key: "mirror_light", store: Store::Menu, values: super::lighting::MIRROR_LIGHT, first: Some("SUSPECT_NATIVE_MIRROR_AMBIENT") },

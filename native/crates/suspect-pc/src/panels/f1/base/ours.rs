@@ -105,7 +105,7 @@ mod tests {
 
     #[test]
     fn a_switch_for_one_effect_counts_at_once() {
-        for row in ["ares", "reflection_estimate", "distant_rt_shadows", "shadow_maps", "water_light", "post_effects", "depth_of_field", "lens_flare", "leave_out"] {
+        for row in ["ares", "reflection_estimate", "distant_rt_shadows", "shadow_maps", "reflections", "fog", "water_light", "post_effects", "depth_of_field", "lens_flare", "leave_out"] {
             assert!(at_once(row), "{row}");
         }
         assert!(!at_once("ray_tracing") && !at_once("aim_vignette") && !at_once("ray_reconstruction") && !at_once("fg_backend"));

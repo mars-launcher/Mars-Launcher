@@ -312,6 +312,10 @@ pub enum Light {
     DistantShadows,
     /// What throws shadows into the maps of the sun and of lamps: 0 left out, 1 drawn.
     ShadowMaps,
+    /// All that surfaces, glass and water mirror by rays or from the picture: 0 black, 1 as it is.
+    Mirrored,
+    /// Fog, haze and light in the air: 0 none, 1 as it is.
+    Fog,
     /// The light in the water's volume: 0 left out, 1 run.
     Water,
     /// The passes for the heap's defragmentation and the shimmering air: 0 left out, 1 run.
@@ -341,7 +345,7 @@ impl Light {
         match self {
             Light::Rays => "hardware",
             Light::RaysBuild => "card",
-            Light::RaysTriangles | Light::DistantShadows | Light::ShadowMaps | Light::Water => "on",
+            Light::RaysTriangles | Light::DistantShadows | Light::ShadowMaps | Light::Mirrored | Light::Fog | Light::Water => "on",
             Light::RaysCompaction => "title",
             Light::Passes => "run",
             Light::ShadowLift | Light::Neutral | Light::Reflections | Light::Auto | Light::Coarse => "off",
@@ -1186,6 +1190,26 @@ pub const SETTINGS: &[Setting] = &[
         choices: SWITCH,
         when: When::Now,
         env: Some("SUSPECT_NATIVE_SHADOW_MAPS"),
+    },
+    Setting {
+        key: "reflections",
+        page: Page::Picture,
+        label: "Reflections",
+        about: "Off: nothing is mirrored. They are still worked out, so it is hardly faster.",
+        target: Target::Light(Light::Mirrored),
+        choices: SWITCH,
+        when: When::Now,
+        env: Some("SUSPECT_NATIVE_REFLECTIONS"),
+    },
+    Setting {
+        key: "fog",
+        page: Page::Picture,
+        label: "Fog and haze",
+        about: "Off: no fog, haze or light shafts, a little faster. Clouds may go with them.",
+        target: Target::Light(Light::Fog),
+        choices: SWITCH,
+        when: When::Now,
+        env: Some("SUSPECT_NATIVE_FOG"),
     },
     Setting {
         key: "shadow_lift",
