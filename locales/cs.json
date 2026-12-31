@@ -802,7 +802,7 @@
         "look.start.ares_contact.label": "Ares: kontaktní stíny",
         "look.start.ares_contact.about": "Jak tmavé jsou kouty a zem pod věcmi. Jen s Ares.",
         "look.start.auto_quality.label": "Cíl automatické kvality",
-        "look.start.auto_quality.about": "Dokud hra dělá méně snímků za sekundu, Ares jde o úroveň níž a vrátí se, až bude rezerva. Jen s Ares.",
+        "look.start.auto_quality.about": "Dokud hra dělá méně snímků za sekundu, Ares jde o úroveň níž a vrátí se, až bude rezerva. Jen s Ares. Nikdy ne pod úroveň Performance.",
         "look.start.ares.performance": "výkon",
         "look.start.ares.balanced": "vyvážené",
         "look.start.ares.quality": "kvalita",

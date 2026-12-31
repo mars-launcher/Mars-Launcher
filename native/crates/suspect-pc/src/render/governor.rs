@@ -11,7 +11,7 @@ const LOOK: Duration = Duration::from_secs(2);
 /// A look this long was a load or a wait, and says nothing.
 const STALE: Duration = Duration::from_secs(10);
 /// Levels there are to take away.
-const MOST: u8 = 4;
+const MOST: u8 = 3;
 
 #[derive(Default)]
 struct State {
@@ -51,7 +51,8 @@ impl State {
 fn lower(chosen: Tier, down: u8) -> Tier {
     const ALL: [Tier; 5] = [Tier::Off, Tier::Performance, Tier::Balanced, Tier::Quality, Tier::Mock];
     let at = ALL.iter().position(|&t| t == chosen).unwrap_or(0);
-    ALL[at.saturating_sub(usize::from(down))]
+    // (Never off: that is the player's to choose. Performance is the lowest.)
+    ALL[at.saturating_sub(usize::from(down)).max(at.min(1))]
 }
 
 /// The tier to draw this frame with: `chosen`, or lower. `target`: frames a second wanted; 0: none. Called once a frame.
@@ -64,7 +65,7 @@ pub(super) fn tier(chosen: Tier, target: f32) -> Tier {
     }
     state.step(target, frames::so_far(), Instant::now());
     // (No further down than there is, or the way back would be long.)
-    while state.down > 0 && lower(chosen, state.down - 1) == Tier::Off {
+    while state.down > 0 && lower(chosen, state.down - 1) == lower(chosen, state.down) {
         state.down -= 1;
     }
     lower(chosen, state.down)
@@ -96,7 +97,8 @@ mod tests {
 
     #[test]
     fn down_from_what_was_chosen() {
-        assert_eq!([0, 1, 2, 9].map(|n| lower(Tier::Quality, n)), [Tier::Quality, Tier::Balanced, Tier::Performance, Tier::Off]);
+        assert_eq!([0, 1, 2, 9].map(|n| lower(Tier::Quality, n)), [Tier::Quality, Tier::Balanced, Tier::Performance, Tier::Performance]);
+        assert_eq!(lower(Tier::Performance, 1), Tier::Performance);
         assert_eq!(lower(Tier::Off, 0), Tier::Off);
     }
 }

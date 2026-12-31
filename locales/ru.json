@@ -800,7 +800,7 @@
         "look.start.ares_contact.label": "Ares: контактные тени",
         "look.start.ares_contact.about": "Насколько темны углы и земля под предметами. Только с Ares.",
         "look.start.auto_quality.label": "Цель автокачества",
-        "look.start.auto_quality.about": "Пока игра выдаёт меньше кадров в секунду, Ares опускается на уровень ниже и возвращается, когда есть запас. Только с Ares.",
+        "look.start.auto_quality.about": "Пока игра выдаёт меньше кадров в секунду, Ares опускается на уровень ниже и возвращается, когда есть запас. Только с Ares. Не ниже уровня Performance.",
         "look.start.ares.performance": "производительность",
         "look.start.ares.balanced": "баланс",
         "look.start.ares.quality": "качество",

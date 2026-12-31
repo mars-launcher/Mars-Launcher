@@ -1212,7 +1212,7 @@ pub const SETTINGS: &[Setting] = &[
         key: "auto_quality",
         page: Page::Picture,
         label: "Auto quality target",
-        about: "With Ares: while the game makes fewer frames a second than this, Ares goes a level down, and comes back when there is room. Off: Ares stays as chosen. Without ray tracing only.",
+        about: "With Ares: while the game makes fewer frames a second than this, Ares goes a level down, and comes back when there is room. Never below Performance. Off: Ares stays as chosen. Without ray tracing only.",
         target: Target::Light(Light::Auto),
         choices: &[c("off", 0.0), c("30", 30.0), c("40", 40.0), c("60", 60.0)],
         when: When::Now,
