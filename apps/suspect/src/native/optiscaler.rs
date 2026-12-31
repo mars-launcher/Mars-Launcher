@@ -51,9 +51,9 @@ pub(super) fn remove(native: &Path) -> Result<()> {
     std::fs::remove_file(&note).with_context(|| format!("deleting {}", note.display()))
 }
 
-/// NoExcuse-FG's files, if the menu's `settings` file asks for it and it is there.
+/// NoExcuse-FG's files, if `settings` (the game's `settings.ini`) asks for it and it is there.
 fn noexcuse(home: &Path, settings: Option<&Path>) -> Vec<PathBuf> {
-    let asked = settings.and_then(|file| suspect_hle::settings::menu_value(file, "fsr_fg_model")).as_deref() == Some("noexcuse");
+    let asked = settings.and_then(|file| suspect_hle::settings::layer_value(file, "fsr_fg_model")).as_deref() == Some("noexcuse");
     let folder = home.join("noexcuse-fg");
     if !asked || !folder.join(FRAMES).is_file() {
         return Vec::new();
