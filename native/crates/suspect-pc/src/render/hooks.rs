@@ -1003,9 +1003,7 @@ extern "system" fn frame_ends() -> u64 {
         }
         // SAFETY: the engine's image, which is past the end of a frame.
         unsafe { s.left.look() };
-        if let Some(clock) = clock::running() {
-            clock.frame();
-        }
+        clock::ended(&s.r.device);
         super::work::frame();
         s.forgotten();
         if s.frame_end.says() {

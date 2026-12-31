@@ -516,7 +516,11 @@ impl Recorder {
                 Role::Keeps => {
                     self.run_passes(list, &image, image.slot, [wanted.share, 0.0], size, &[(Part::Keep, [64, 36], 1), (Part::Mean, [1, 1], 1)]);
                     let r = self.shared();
-                    if r.estimate.ares.keep(list, r.views.card(image.slot), &wanted.ares()) {
+                    let ares = wanted.ares();
+                    if ares.tier != Tier::Off && ares.bounce > 0.0 {
+                        self.mark(crate::render::clock::ARES, || "Ares lighting".into());
+                    }
+                    if r.estimate.ares.keep(list, r.views.card(image.slot), &ares) {
                         self.forget_state(1);
                     }
                 }
@@ -562,6 +566,7 @@ impl Recorder {
         // SAFETY: plain questions.
         let [cells, points] = [&p.cells, &p.points].map(|b| unsafe { b.GetGPUVirtualAddress() });
         let bound = ares::Bound { depth: r.views.card(depth.slot), light: r.views.card(image.slot), cells, points };
+        self.mark(crate::render::clock::ARES, || "Ares lighting".into());
         match r.estimate.ares.light(&r.device, list, &bound, size, eye, r.space.frames(), &wanted) {
             Ok(()) => {
                 self.forget_state(1);

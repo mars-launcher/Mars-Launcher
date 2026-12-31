@@ -4,7 +4,11 @@
 //! A list takes a timestamp of the card's wherever the kind of its work changes, and one at its end. When the card is through with it
 //! ([`super::submit`] knows), the time between two of them is added to what the work was. Nothing waits for a timestamp. Work of two kinds that
 //! overlaps on the card counts for the later one, and a queue's time holds whatever the other queue's work took from it.
+//!
+//! The panel's pass profiler (`SUSPECT_NATIVE_PASS_PROFILER`, or the menu's "Pass profiler") turns the same clock on and off while the game runs, at
+//! the end of a frame. Its figures are of the same timestamps, by [`GROUPS`].
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use windows::Win32::Graphics::Direct3D12::*;
@@ -26,6 +30,86 @@ pub(crate) const COPIES: u64 = 2;
 pub(crate) const CLEARS: u64 = 3;
 pub(crate) const ASIDE: u64 = 4;
 pub(crate) const STRUCTURES: u64 = 5;
+pub(crate) const UPSCALE: u64 = 6;
+pub(crate) const ARES: u64 = 7;
+pub(crate) const MIRRORS: u64 = 8;
+
+/// The groups of the profiler's figures. What no name tells apart (the draws, most dispatches, copies) is the last one: sun and lamp shadow maps are
+/// draws, so they are there too.
+pub(crate) const GROUPS: [&str; 6] = ["Shadows", "Volumetrics", "Reflections", "Ares lighting", "Post-process", "Other"];
+const SHADOWS: usize = 0;
+const VOLUMETRICS: usize = 1;
+const REFLECTIONS: usize = 2;
+const ARES_LIGHTING: usize = 3;
+const POST: usize = 4;
+const OTHER: usize = 5;
+/// Kinds the profiler names on their own.
+const TOP: usize = 4;
+
+/// Programs of the engine's whose work is known, by their sums (as in [`super::light`], [`super::recorder::estimate`], [`super::rr`] and
+/// [`super::crash`]).
+const KNOWN: [(&str, usize); 23] = [
+    // Shadows of far lights by rays, and of hair in the light of lamps.
+    ("a1b20bc47e3c9597", SHADOWS),
+    ("e8c962358d862e3f", SHADOWS),
+    ("17829ac71aab4e8d", SHADOWS),
+    ("afeea48bbb9913ad", SHADOWS),
+    ("888af37a584acf98", SHADOWS),
+    ("2889c21328c69e58", SHADOWS),
+    // The light in the water's volume, and what the air and see-through things scatter.
+    ("5dc3b25986622949", VOLUMETRICS),
+    ("6f225b641c5b0708", VOLUMETRICS),
+    ("b7de1a805fbbac3c", VOLUMETRICS),
+    ("0b922bb75dab88ed", VOLUMETRICS),
+    // Rays of reflections, their resolves, and mirrors.
+    ("7168dd781ca7efb9", REFLECTIONS),
+    ("fd8393c7f4e0e3da", REFLECTIONS),
+    ("6d7fe7745ab9c6d8", REFLECTIONS),
+    ("63381c3250b287fa", REFLECTIONS),
+    ("06bb6e728c7c99bf", REFLECTIONS),
+    ("4031c6c05fa7ec48", REFLECTIONS),
+    ("1069ceb574bc92ca", REFLECTIONS),
+    ("441c0b3940ddfa2d", REFLECTIONS),
+    ("049459e0c78e0d50", REFLECTIONS),
+    ("11276d0c8bbe180a", REFLECTIONS),
+    ("12acf5ee639f2bd7", REFLECTIONS),
+    ("61e9812598bd0254", REFLECTIONS),
+    ("b40b64d97932f31d", REFLECTIONS),
+];
+
+/// Which of [`GROUPS`] a kind of this name belongs to, as far as the name says.
+fn group(name: &str) -> usize {
+    match name {
+        "Ares lighting" => ARES_LIGHTING,
+        "upscaling" => POST,
+        "mirrored light, ours" => REFLECTIONS,
+        _ => KNOWN.iter().find(|(sum, _)| name.contains(sum)).map_or(OTHER, |known| known.1),
+    }
+}
+
+/// A kind's name, short enough for the panel.
+fn short(name: &str) -> String {
+    match name.strip_prefix("cs=") {
+        Some(sum) => format!("cs {}", sum.chars().take(8).collect::<String>()),
+        None => name.chars().take(30).collect(),
+    }
+}
+
+/// What the card did since the profiler last looked, in milliseconds a frame.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Passes {
+    /// By [`GROUPS`]. (Work of both queues, so their sum may be more than a frame's time.)
+    pub(crate) groups: [f32; GROUPS.len()],
+    /// The heaviest kinds, the largest first.
+    pub(crate) top: Vec<(f32, String)>,
+}
+
+/// Since the profiler last looked.
+#[derive(Default)]
+struct Live {
+    frames: u64,
+    ticks: HashMap<u64, u64>,
+}
 
 pub(crate) struct Clock {
     heap: ID3D12QueryHeap,
@@ -36,6 +120,7 @@ pub(crate) struct Clock {
     rate: f64,
     sums: Mutex<Sums>,
     names: Mutex<HashMap<u64, String>>,
+    live: Mutex<Live>,
 }
 
 /// Since the last report.
@@ -80,7 +165,7 @@ impl Clock {
             let (heap, answers) = (marks.ok_or("no timestamps")?, answers.ok_or("no room for timestamps")?);
             let mut seen = std::ptr::null_mut();
             answers.Map(0, None, Some(&mut seen)).map_err(err("timestamps for the processor"))?;
-            Ok(Clock { heap, answers, seen: seen as usize, rate, sums: Mutex::default(), names: Mutex::default() })
+            Ok(Clock { heap, answers, seen: seen as usize, rate, sums: Mutex::default(), names: Mutex::default(), live: Mutex::default() })
         }
     }
 
@@ -118,10 +203,15 @@ impl Clock {
         }
         // SAFETY: the answers of this list, which the card has written: its list is through, and is not used again before this call is.
         let at = unsafe { std::slice::from_raw_parts((self.seen as *const u64).add(number * MARKS), marks.len() + 1) };
+        let mut live = PROFILING.load(Relaxed).then(|| lock(&self.live));
         for (i, &kind) in marks.iter().enumerate() {
+            let ticks = at[i + 1].saturating_sub(at[i]);
             let k = s.kinds.entry((queue, kind)).or_default();
-            k.0 += at[i + 1].saturating_sub(at[i]);
+            k.0 += ticks;
             k.1 += 1;
+            if let Some(live) = &mut live {
+                *live.ticks.entry(kind).or_default() += ticks;
+            }
         }
         let q = &mut s.queues[queue];
         let (from, to) = (at[0], at[marks.len()]);
@@ -135,6 +225,26 @@ impl Clock {
 
     pub(crate) fn frame(&self) {
         lock(&self.sums).frames += 1;
+        if PROFILING.load(Relaxed) {
+            lock(&self.live).frames += 1;
+        }
+    }
+
+    /// The profiler's figures, which begin anew; none before a frame has ended.
+    fn since_looked(&self) -> Option<Passes> {
+        let live = std::mem::take(&mut *lock(&self.live));
+        if live.frames == 0 {
+            return None;
+        }
+        let names = lock(&self.names);
+        let ms = |ticks: u64| (ticks as f64 / self.rate / live.frames as f64) as f32;
+        let mut all: Vec<(u64, &str)> = live.ticks.iter().map(|(kind, &ticks)| (ticks, names.get(kind).map_or("?", |n| n.as_str()))).collect();
+        all.sort_by_key(|k| std::cmp::Reverse(k.0));
+        let mut groups = [0u64; GROUPS.len()];
+        for &(ticks, name) in &all {
+            groups[group(name)] += ticks;
+        }
+        Some(Passes { groups: groups.map(ms), top: all.iter().take(TOP).map(|&(ticks, name)| (ms(ticks), short(name))).collect() })
     }
 
     /// The time since the last report, per frame.
@@ -173,6 +283,12 @@ unsafe impl Send for Clock {}
 unsafe impl Sync for Clock {}
 
 static CLOCK: OnceLock<Option<Clock>> = OnceLock::new();
+/// Lists take timestamps now.
+static ON: AtomicBool = AtomicBool::new(false);
+/// The profiler was on at the last end of a frame.
+static PROFILING: AtomicBool = AtomicBool::new(false);
+/// What the menu says of the profiler: 0 nothing yet (then the environment's word counts), 1 off, 2 on.
+static ASKED: AtomicU8 = AtomicU8::new(0);
 
 /// 0: no clock is wanted.
 pub(crate) fn wanted() -> u32 {
@@ -186,20 +302,64 @@ fn named(queue: usize) -> usize {
     ALL.get_or_init(|| std::env::var("SUSPECT_NATIVE_PC_RENDER_TIMES_NAMED").ok()?.trim().parse().ok()).unwrap_or(NAMED[queue])
 }
 
-/// Starts the clock, if one is wanted.
-pub(crate) fn start(device: &ID3D12Device) {
-    CLOCK.get_or_init(|| {
-        if wanted() == 0 {
-            return None;
-        }
-        Clock::new(device).inspect_err(|why| tracing::warn!(why, "PC renderer: no clock of the card's")).ok()
-    });
+/// The player turns the pass profiler on or off; it follows at the next end of a frame.
+pub(crate) fn profile(on: bool) {
+    ASKED.store(1 + u8::from(on), Relaxed);
 }
 
-/// The clock, if it runs.
+fn profiling() -> bool {
+    static SAID: OnceLock<bool> = OnceLock::new();
+    match ASKED.load(Relaxed) {
+        0 => *SAID.get_or_init(|| std::env::var("SUSPECT_NATIVE_PASS_PROFILER").is_ok_and(|v| !matches!(v.trim(), "" | "0" | "off" | "false" | "hidden"))),
+        asked => asked == 2,
+    }
+}
+
+fn made_with(device: &ID3D12Device) -> Option<&'static Clock> {
+    CLOCK.get_or_init(|| Clock::new(device).inspect_err(|why| tracing::warn!(why, "PC renderer: no clock of the card's")).ok()).as_ref()
+}
+
+/// Starts the clock, if one is wanted from the start. (The profiler's starts at a frame's end.)
+pub(crate) fn start(device: &ID3D12Device) {
+    if wanted() > 0 && made_with(device).is_some() {
+        ON.store(true, Relaxed);
+    }
+}
+
+/// A frame ended: here the profiler turns the clock on and off.
+pub(crate) fn ended(device: &ID3D12Device) {
+    let profiling = profiling();
+    if PROFILING.swap(profiling, Relaxed) != profiling && profiling {
+        tracing::info!("PC renderer: pass profiler on");
+        if let Some(clock) = made() {
+            *lock(&clock.live) = Live::default();
+        }
+    }
+    if !profiling && wanted() == 0 {
+        ON.store(false, Relaxed);
+        return;
+    }
+    if let Some(clock) = made_with(device) {
+        ON.store(true, Relaxed);
+        clock.frame();
+    }
+}
+
+/// The clock, if lists take timestamps now.
 #[inline]
 pub(crate) fn running() -> Option<&'static Clock> {
+    if ON.load(Relaxed) { made() } else { None }
+}
+
+/// The clock, also while it rests: for the ends of lists that took timestamps before it did.
+#[inline]
+pub(crate) fn made() -> Option<&'static Clock> {
     CLOCK.get()?.as_ref()
+}
+
+/// The profiler's figures since it last asked.
+pub(crate) fn passes() -> Option<Passes> {
+    running()?.since_looked()
 }
 
 #[cfg(test)]
@@ -248,5 +408,21 @@ mod tests {
         assert!(clock.line().contains("over 0 frames") && lock(&clock.sums).kinds.is_empty());
         let said = gpu.complaints();
         assert!(said.is_empty(), "{}", said.join(" | "));
+    }
+
+    #[test]
+    fn a_kind_is_grouped_by_what_its_name_says() {
+        let of = |name| GROUPS[group(name)];
+        assert_eq!(of("cs=a1b20bc47e3c9597"), "Shadows");
+        assert_eq!(of("cs=5dc3b25986622949"), "Volumetrics");
+        assert_eq!(of("draws vs=0000000000000001 ps=b40b64d97932f31d to [tex1:Target]"), "Reflections");
+        assert_eq!(of("mirrored light, ours"), "Reflections");
+        assert_eq!(of("Ares lighting"), "Ares lighting");
+        assert_eq!(of("upscaling"), "Post-process");
+        for unknown in ["cs=0000000000000001", "draws  to [tex1:Target]", "copies", "structures for rays", "?"] {
+            assert_eq!(of(unknown), "Other", "{unknown}");
+        }
+        assert!(KNOWN.iter().all(|(sum, at)| sum.len() == 16 && *at < GROUPS.len()));
+        assert_eq!([short("cs=5dc3b25986622949"), short("copies")], ["cs 5dc3b259", "copies"]);
     }
 }

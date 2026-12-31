@@ -5,7 +5,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use super::super::page::Colour;
 
 /// The parts of the whole panel that can be left out, by their variables and the menu's names; whether they are there if nothing is said.
-const PARTS: [(&str, &str, bool); 10] = [
+const PARTS: [(&str, &str, bool); 11] = [
     ("SUSPECT_NATIVE_PANEL_FPS", "stats_fps", true),
     ("SUSPECT_NATIVE_PANEL_GAME", "stats_game", true),
     ("SUSPECT_NATIVE_PANEL_PICTURE", "stats_picture", true),
@@ -16,6 +16,7 @@ const PARTS: [(&str, &str, bool); 10] = [
     ("SUSPECT_NATIVE_PANEL_GRAPHS", "stats_graphs", true),
     ("SUSPECT_NATIVE_PANEL_COST", "stats_cost", false),
     ("SUSPECT_NATIVE_PANEL_GPU_TEMP", "stats_gpu_temp", false),
+    ("SUSPECT_NATIVE_PASS_PROFILER", "stats_passes", false),
 ];
 
 /// One of them, by its place in [`PARTS`].
@@ -31,6 +32,8 @@ pub(super) enum Part {
     Graphs,
     Cost,
     Warm,
+    /// The pass profiler: the card's time by group, the processor's stages, the memory left.
+    Passes,
 }
 
 /// The rest: variables and names.
@@ -152,7 +155,14 @@ pub(super) fn now() -> Look {
 /// panel follows with its next figures. `false`: it is none of these.
 #[allow(dead_code, reason = "for Suspect Native's menu, which has these options")]
 pub(crate) fn set(key: &str, value: &str) -> bool {
-    held().get_or_insert_with(from_start).set(key, value)
+    let mut held = held();
+    let look = held.get_or_insert_with(from_start);
+    let is = look.set(key, value);
+    if key == "stats_passes" {
+        // (The card's clock runs only while the profiler is wanted.)
+        crate::render::clock::profile(look.has(Part::Passes));
+    }
+    is
 }
 
 #[cfg(test)]

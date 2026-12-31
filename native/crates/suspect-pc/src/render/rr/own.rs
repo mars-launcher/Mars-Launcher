@@ -83,7 +83,7 @@ impl Recorder {
         fits(&samples, &rays, &lit)?;
         let mut done = Err("there is no list".to_owned());
         // SAFETY: the caller's.
-        unsafe { self.aside(&[samples.clone(), rays.clone(), lit.clone()], |list| done = record(&r.device, list, &samples, &rays, &lit, filled)) };
+        unsafe { self.aside_as(crate::render::clock::MIRRORS, "mirrored light, ours", &[samples.clone(), rays.clone(), lit.clone()], |list| done = record(&r.device, list, &samples, &rays, &lit, filled)) };
         done
     }
 }

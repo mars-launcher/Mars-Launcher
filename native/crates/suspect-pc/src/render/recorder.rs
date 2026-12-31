@@ -961,7 +961,7 @@ impl Recorder {
                 // SAFETY: the list's end; everything went home.
                 unsafe { listing::left(self.number, &open.list, &r.device, self.tracker.seen()) };
             }
-            if let Some(clock) = clock::running() {
+            if let Some(clock) = clock::made() {
                 clock.close(&mut open);
             }
             work::ends(&open);
@@ -989,13 +989,22 @@ impl Recorder {
     /// # Safety
     /// See [`Self::begin`].
     pub(crate) unsafe fn aside(&mut self, textures: &[Arc<Tex>], f: impl FnOnce(&ID3D12GraphicsCommandList7)) -> bool {
+        // SAFETY: the caller's.
+        unsafe { self.aside_as(clock::ASIDE, "lists of our own", textures, f) }
+    }
+
+    /// [`Self::aside`], with a kind and a name of its own for the card's clock ([`clock`]).
+    ///
+    /// # Safety
+    /// See [`Self::begin`].
+    pub(crate) unsafe fn aside_as(&mut self, kind: u64, name: &'static str, textures: &[Arc<Tex>], f: impl FnOnce(&ID3D12GraphicsCommandList7)) -> bool {
         self.end();
         // SAFETY: the caller's.
         if !unsafe { self.begin() } {
             return false;
         }
         textures.iter().for_each(|t| self.tracker.visit(t, Range::whole(t)));
-        self.mark(clock::ASIDE, || "lists of our own".into());
+        self.mark(kind, || name.into());
         let list = self.list();
         self.tracker.emit(&list);
         f(&list);

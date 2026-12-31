@@ -616,6 +616,8 @@ pub(super) const STARTS: &[Start] = &[
     Start { key: "stats_specs", store: Store::Menu, values: SHOWN_HIDDEN, first: Some("SUSPECT_NATIVE_PANEL_SPECS") },
     Start { key: "stats_graphs", store: Store::Menu, values: SHOWN_HIDDEN, first: Some("SUSPECT_NATIVE_PANEL_GRAPHS") },
     Start { key: "stats_cost", store: Store::Menu, values: OFF_ON, first: Some("SUSPECT_NATIVE_PANEL_COST") },
+    // The pass profiler's lines on the panel; on, the card's clock runs (`render::clock`).
+    Start { key: "stats_passes", store: Store::Menu, values: OFF_ON, first: Some("SUSPECT_NATIVE_PASS_PROFILER") },
     Start { key: "tearing", store: Store::Menu, values: ON_OFF, first: Some("SUSPECT_NATIVE_TEARING") },
     Start {
         key: "pace",

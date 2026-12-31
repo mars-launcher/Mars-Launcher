@@ -743,7 +743,7 @@ unsafe fn evaluate(r: &mut Recorder, name: usize, desc: *const u8) -> Result<(),
         neural = super::neural::copied(list, &depth, &vectors, said, inputs.as_ref().map(|i| &i.copies));
     };
     // SAFETY: the caller's.
-    unsafe { r.aside(&used, record) };
+    unsafe { r.aside_as(super::clock::UPSCALE, "upscaling", &used, record) };
     if let Some(inputs) = inputs {
         super::generate::recorded(r.last(), inputs);
     }

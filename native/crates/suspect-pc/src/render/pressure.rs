@@ -1,6 +1,7 @@
 //! For PCs with little memory: about once a second a look at how much of the PC's RAM and of the card's budget is in use. Past the line, what can go
 //! without anybody waiting for it goes: the textures of the files that nobody shows, and the buffers for rows that nobody has. Textures in use stay.
 //! `SUSPECT_NATIVE_MEMORY_GUARD`: the line in percent; `0` or `off`: no looks.
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
@@ -15,6 +16,14 @@ const CARD: u32 = 95;
 const AGAIN: Duration = Duration::from_secs(30);
 /// So many percent below the line it counts as crossed anew the next time.
 const BELOW: u32 = 5;
+
+/// When something last went, and how many bytes of textures and buffers.
+static LAST: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
+
+/// The last time the guard let something go: how long ago, and how many bytes. `None`: not yet (or there is no guard).
+pub(crate) fn last() -> Option<(Duration, u64)> {
+    LAST.lock().unwrap_or_else(PoisonError::into_inner).map(|(at, bytes)| (at.elapsed(), bytes))
+}
 
 /// The line the player's words ask for; `None`: none.
 fn line(said: Option<&str>) -> Option<u32> {
@@ -82,6 +91,9 @@ impl Guard {
         let used = if vram_used >= CARD { ram_used.max(vram_used) } else { ram_used };
         let Some(anew) = self.due(used, Instant::now()) else { return };
         let (textures, bytes, rows) = files.let_go();
+        if textures > 0 || rows > 0 {
+            *LAST.lock().unwrap_or_else(PoisonError::into_inner) = Some((Instant::now(), bytes + rows));
+        }
         // (Where there was nothing to let go, that is said once.)
         if anew || textures > 0 || rows > 0 {
             let ram_free = ram.map_or(0, |[_, free]| free >> 20);

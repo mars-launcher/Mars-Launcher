@@ -92,7 +92,7 @@ mod pace;
 mod passes;
 pub mod pictures;
 mod present;
-mod pressure;
+pub(crate) mod pressure;
 mod listing;
 mod looks;
 mod screen;

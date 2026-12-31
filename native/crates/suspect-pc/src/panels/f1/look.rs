@@ -361,6 +361,21 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
                 ],
             ),
             ("look.section.panel_small", &["+panel_small_detail"]),
+            // The pass profiler, and with it the rows of what can be left out or lowered while the game runs (the same rows as in their own tabs).
+            (
+                "look.section.profiler",
+                &[
+                    "+stats_passes",
+                    "+ares",
+                    "+distant_rt_shadows",
+                    "directional_screen_space_shadow_quality",
+                    "+water_light",
+                    "volumetrics_quality",
+                    "+depth_of_field",
+                    "+lens_flare",
+                    "+leave_out",
+                ],
+            ),
         ],
     ),
     (

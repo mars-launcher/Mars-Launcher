@@ -370,7 +370,8 @@ impl Submission {
                     landing.pop_front().expect("just seen")
                 };
                 for (pair, marks) in &l.ran {
-                    if let Some(clock) = clock::running() {
+                    // (Also of a list that took timestamps before the clock went to rest.)
+                    if let Some(clock) = clock::made().filter(|_| !marks.is_empty() || clock::running().is_some()) {
                         clock.landed(card.kind, *pair, marks);
                     }
                     super::work::landed(card.kind, *pair);

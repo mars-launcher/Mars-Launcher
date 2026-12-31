@@ -267,6 +267,7 @@
   {"k":"stats_game","l":"Game version","c":["Hidden","Shown"],"d":"Shown","t":"Which console the game thinks it runs on (Series X or S) and which build of Mars this is.","s":"m:stats_game","v":["0","1"]},
   {"k":"stats_specs","l":"PC parts","c":["Hidden","Shown"],"d":"Shown","t":"The CPU and its clock now, the RAM and its speed, the GPU and its video memory.","s":"m:stats_specs","v":["0","1"]},
   {"k":"stats_graphs","l":"Graphs","c":["Hidden","Shown"],"d":"Shown","t":"The last two minutes as graphs: FPS, the game CPU use, its RAM and its video memory. Bars: submit thread time (line at 30 FPS) and what fills VRAM. Point at a part.","s":"m:stats_graphs","v":["0","1"]},
+  {"k":"stats_passes","l":"Pass profiler","c":["Off","On"],"d":"Off","t":"Adds the graphics card's time by kind of pass, the processor's stages and the memory left to the performance panel (F3).","s":"m:stats_passes","v":["0","1"]},
   {"k":"stats_cost","l":"What the panel costs","c":["Off","On"],"d":"Off","t":"How many microseconds the panel itself takes a frame. For testing.","s":"m:stats_cost","v":["0","1"]}]]]],
 ["Mars",[
  ["Menu","",[

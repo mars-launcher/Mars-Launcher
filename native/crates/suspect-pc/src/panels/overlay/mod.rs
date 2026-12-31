@@ -122,6 +122,15 @@ impl Each {
     }
 }
 
+/// What the pass profiler adds.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Profile {
+    /// None until the card's clock has a frame of figures.
+    passes: Option<render::clock::Passes>,
+    /// The memory guard's last time: seconds ago, and bytes.
+    evicted: Option<(u64, u64)>,
+}
+
 /// What the whole panel is made of.
 #[derive(Clone, Debug, Default)]
 struct Facts {
@@ -133,6 +142,8 @@ struct Facts {
     each: Option<Each>,
     /// Milliseconds a frame of each stage on the processor.
     stages: Option<[f32; timers::STAGES]>,
+    /// None while the pass profiler is off.
+    profile: Option<Profile>,
     /// Milliseconds Reflex holds each frame back, if it is on.
     reflex: Option<f32>,
     pipelines: u64,
@@ -240,6 +251,9 @@ impl Facts {
                 None => parts.push(vec![row]),
             }
         }
+        if let Some(profile) = &self.profile {
+            parts.push(self.profiled(profile));
+        }
         if look.has(Part::Memory) {
             let mut rows = Vec::new();
             if let Some(m) = self.memory {
@@ -269,7 +283,8 @@ impl Facts {
             // (While some are being made, stutter and missing things come from that.)
             rows.push(if n.waiting > 0 { metric("Shaders", format!("{} queued", n.waiting), theme::WARNING) } else { metric("Shaders", "Ready".into(), theme::TEXT_THIRD) });
             rows.push(small("Pipelines", self.pipelines.to_string(), theme::TEXT_THIRD));
-            if let Some(stages) = self.stages {
+            // (With the profiler on they are with its lines.)
+            if let Some(stages) = self.stages.filter(|_| self.profile.is_none()) {
                 rows.extend(timers::NAMES.iter().zip(stages).map(|(&name, ms)| small(name, format!("{ms:.1} ms"), theme::TEXT_THIRD)));
             }
             parts.push(rows);
@@ -287,6 +302,28 @@ impl Facts {
             graphs: graphs.then(|| self.graphs.clone()),
             below: if graphs { self.held().into_iter().chain(self.on_card()).collect() } else { Vec::new() },
         }
+    }
+
+    /// The pass profiler's lines.
+    fn profiled(&self, profile: &Profile) -> Vec<Row> {
+        let mut rows = Vec::new();
+        match &profile.passes {
+            Some(passes) => {
+                rows.push(metric("GPU passes", format!("{:.2} ms", passes.groups.iter().sum::<f32>()), theme::TEXT_MAIN));
+                rows.extend(render::clock::GROUPS.iter().zip(passes.groups).map(|(&name, ms)| small(name, format!("{ms:.2} ms"), theme::TEXT_THIRD)));
+                rows.extend(passes.top.iter().enumerate().map(|(i, (ms, name))| Row::Line(format!("#{} {ms:.2} ms  {name}", i + 1))));
+            }
+            None => rows.push(metric("GPU passes", "-".into(), theme::TEXT_THIRD)),
+        }
+        if let Some(stages) = self.stages {
+            rows.extend(timers::NAMES.iter().zip(stages).map(|(&name, ms)| small(name, format!("{ms:.1} ms"), theme::TEXT_THIRD)));
+        }
+        let ram = self.memory.map_or("-".into(), |m| format!("{:.1}", gigabytes(m.free)));
+        let vram = self.card.map_or("-".into(), |[[used, given], _]| format!("{:.1}", gigabytes(given.saturating_sub(used))));
+        rows.push(metric("Headroom", format!("RAM {ram} / VRAM {vram} GB"), theme::TEXT_MAIN));
+        let evicted = profile.evicted.map_or("none".into(), |(ago, bytes)| format!("{ago} s ago, {} MB", bytes >> 20));
+        rows.push(small("Last eviction", evicted, theme::TEXT_THIRD));
+        rows
     }
 
     /// What held frames up: a bar as long as a frame and a half at thirty a second, or as all of it, and a line for each kind.
@@ -352,6 +389,8 @@ pub(super) struct Overlay {
     /// What was painted last, for which picture and in which size, and how it came out.
     before: Option<(Says, Look, [u32; 2], u32, Arc<Pane>)>,
     failed: bool,
+    /// The pass profiler's last figures of the card.
+    passes: Option<render::clock::Passes>,
 }
 
 impl Overlay {
@@ -385,6 +424,7 @@ impl Overlay {
         // (Another picture or size of the panel comes in between, and is no new sample.)
         if self.sampled.is_none_or(|at| now.saturating_duration_since(at) >= EVERY * 9 / 10) {
             self.sampled = Some(now);
+            self.passes = if look.has(Part::Passes) { render::clock::passes().or_else(|| self.passes.take()) } else { None };
             let new = self.counted.replace(counted).and_then(|before| Each::between(&before, &counted));
             self.each = match (self.each, new) {
                 (Some(old), Some(new)) => Some(Each { held: std::array::from_fn(|i| old.held[i] + SMOOTH * (new.held[i] - old.held[i])), ..new }),
@@ -412,6 +452,10 @@ impl Overlay {
             made: render::figures::made(size),
             each: self.each,
             stages: timers::now(),
+            profile: look.has(Part::Passes).then(|| Profile {
+                passes: self.passes.clone(),
+                evicted: render::pressure::last().map(|(ago, bytes)| (ago.as_secs(), bytes)),
+            }),
             reflex: render::reflex::holds(),
             pipelines: counted.pipelines,
             card,
