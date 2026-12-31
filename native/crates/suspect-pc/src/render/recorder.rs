@@ -169,6 +169,7 @@ pub(crate) struct Renderer {
     pub(crate) kept: Kept,
     pub(crate) rays: Rays,
     estimate: Estimate,
+    vrs: Vrs,
     pub(crate) counts: Counts,
     whys: Mutex<HashMap<String, u64>>,
     /// Kept if `SUSPECT_NATIVE_DRAW_COUNTS=1` asks for the line of draw counts.
@@ -336,6 +337,7 @@ impl Renderer {
             kept: Kept::new(space.clone()),
             rays: Rays::new(device, space.mapper())?,
             estimate: Estimate::default(),
+            vrs: Vrs::default(),
             uploads: Uploads::new(device),
             queries: Queries::default(),
             device: device.clone(),
@@ -661,6 +663,8 @@ struct Fixed {
     bounds: Option<[u32; 2]>,
     topology: Option<i32>,
     index: Option<(u64, u32, bool)>,
+    /// The picture of shading rates that is set ([`vrs`]); 0: none, every pixel is shaded.
+    shading: usize,
 }
 
 /// See the module.
@@ -695,6 +699,8 @@ pub(crate) struct Recorder {
     targets: Targets,
     /// The targets bound in the list are the context's (views and depth's sampled byte).
     targets_of: Option<([usize; 9], u32)>,
+    /// The picture of shading rates those take ([`vrs`]).
+    coarse: Option<vrs::Coarse>,
     bound: Vec<Bound>,
     /// The engine's pipeline record of the last draw, and the program of the API object in use.
     object: usize,
@@ -747,6 +753,9 @@ mod structures;
 #[path = "estimate.rs"]
 pub(crate) mod estimate;
 use estimate::{Estimate, Role};
+#[path = "vrs.rs"]
+pub(crate) mod vrs;
+use vrs::Vrs;
 
 impl Recorder {
     /// `compute_queue`: the context records for a compute queue.
@@ -774,6 +783,7 @@ impl Recorder {
             vertices: Vec::new(),
             state: 0,
             targets_of: None,
+            coarse: None,
             bound: Vec::new(),
             object: 0,
             program: None,
@@ -1149,6 +1159,10 @@ impl Recorder {
             self.mark_draw();
             let role = self.role();
             let mut fixed = self.fixed_state(&list, made, work);
+            if role == Some(Role::MirrorSky) && fixed.is_some() {
+                // (Ours draws into the mirror's view first: every pixel of it.)
+                self.shade(&list, false);
+            }
             if role == Some(Role::MirrorSky) && fixed.is_some() && self.light_mirror(&list) {
                 fixed = self.bind_targets(&list).ok().and_then(|()| self.fixed_state(&list, made, work));
             }
@@ -1166,6 +1180,9 @@ impl Recorder {
                 self.tracker.memory();
             }
             self.tracker.emit(&list);
+            // (A pixel program that writes memory by its address would leave holes there at a coarse rate.)
+            let writes = made.plan.stages.iter().any(|s| s.stage == super::desc::Stage::Pixel && !(s.uavs.is_empty() && s.root_uavs.is_empty()));
+            self.shade(&list, !writes);
             let counted = if listing::on() { listing::count(&list) } else { None };
             let mut drawn = true;
             let began = slow::begins();
@@ -1641,6 +1658,7 @@ impl Recorder {
         views[8] = ctx!(self, at::DEPTH);
         if self.targets_of != Some((views, colours)) {
             self.targets_of = None;
+            self.coarse = None;
             self.targets.room();
             self.bound.clear();
             let mut handles = [D3D12_CPU_DESCRIPTOR_HANDLE::default(); 8];
@@ -1670,6 +1688,7 @@ impl Recorder {
             }
             self.targets_of = Some((views, colours));
             self.tally.targets_set += 1;
+            self.coarse = self.coarse_for(&formats[..colours as usize]);
             if rr::on() {
                 rr::targets(&formats[..colours as usize], &self.bound, r.space.frames());
             }

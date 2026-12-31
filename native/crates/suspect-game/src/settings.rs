@@ -322,6 +322,8 @@ pub enum Light {
     Contact,
     /// Auto quality: Ares goes a level down while frames are slower than so many a second; 0: not.
     Auto,
+    /// Variable rate shading towards the edges of the picture: 0 off, 1 low, 2 medium, 3 high.
+    Coarse,
 }
 
 impl Light {
@@ -332,7 +334,7 @@ impl Light {
             Light::RaysTriangles | Light::DistantShadows | Light::Water => "on",
             Light::RaysCompaction => "title",
             Light::Passes => "run",
-            Light::ShadowLift | Light::Neutral | Light::Reflections | Light::Auto => "off",
+            Light::ShadowLift | Light::Neutral | Light::Reflections | Light::Auto | Light::Coarse => "off",
             Light::Estimate => "0.8",
             Light::Air | Light::Mirror => "1",
             Light::Ares => "balanced",
@@ -1215,6 +1217,16 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("off", 0.0), c("30", 30.0), c("40", 40.0), c("60", 60.0)],
         when: When::Now,
         env: Some("SUSPECT_NATIVE_AUTO_QUALITY"),
+    },
+    Setting {
+        key: "vrs",
+        page: Page::Picture,
+        label: "Edge shading (VRS)",
+        about: "Shades fewer pixels towards the screen's edges; the middle stays sharp. Higher begins closer in. Needs variable rate shading tier 2.",
+        target: Target::Light(Light::Coarse),
+        choices: &[c("off", 0.0), c("low", 1.0), c("medium", 2.0), c("high", 3.0)],
+        when: When::Now,
+        env: Some("SUSPECT_NATIVE_VRS"),
     },
     Setting {
         key: "ares_bounce",

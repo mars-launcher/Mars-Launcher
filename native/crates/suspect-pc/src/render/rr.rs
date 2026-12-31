@@ -312,7 +312,7 @@ impl View {
 /// The formats the surfaces' targets are seen in. The first has the colours, the second how smooth they are (red) and the way they face (the other
 /// three), the third what they mirror head on, in a way
 /// of its own (`shaders/guides.hlsl`).
-const SURFACES: [u32; 6] = [29, 28, 28, 28, 28, 28];
+pub(super) const SURFACES: [u32; 6] = [29, 28, 28, 28, 28, 28];
 
 struct Surfaces {
     frame: u64,

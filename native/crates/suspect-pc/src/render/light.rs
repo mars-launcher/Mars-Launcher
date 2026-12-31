@@ -44,6 +44,7 @@ pub(crate) fn set(of: Light, value: Option<f64>) {
         Light::Rays => return RAYS.store(keep, Relaxed),
         Light::ShadowLift => return super::laid::set_lift(value.unwrap_or(0.0) as f32),
         Light::Estimate | Light::Neutral | Light::Reflections | Light::Air | Light::Mirror | Light::Ares | Light::Bounce | Light::Contact | Light::Auto => return super::recorder::estimate::set(of, value),
+        Light::Coarse => return super::recorder::vrs::set(value),
         Light::RaysBuild | Light::RaysTriangles | Light::RaysCompaction => return,
         Light::DistantShadows => DISTANT,
         Light::Water => WATER,
