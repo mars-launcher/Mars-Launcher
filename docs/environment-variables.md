@@ -245,6 +245,7 @@ Set variables in PowerShell before running `Mars.exe`, for example `$env:SUSPECT
 | `SUSPECT_NATIVE_NO_LENS_FLARE` | `1` | `1` by the F1 menu | F1 > Screen effects > Lens flare: `1` patches the title so no lens flare is drawn (1.0.2.1 executable). |
 | `SUSPECT_NATIVE_NO_DOF` | `1` | `1` by the F1 menu | F1 > Screen effects > Depth of field: `1` leaves out depth-of-field blur (shader pattern). |
 | `SUSPECT_NATIVE_NO_HEAT_HAZE` | `1` | unset (shown) | F1 > Screen effects > Heat haze, OFF: `1` leaves out the heat shimmer alone; its programs take their own no-haze path, the sky and the atmosphere stay (shader pattern; those programs are translated again once). Unlike `SUSPECT_NATIVE_LEAVE_OUT` (Lighting > Heap defrag and heat haze), the heap defrag still runs. |
+| `SUSPECT_NATIVE_POST_EFFECTS` | `on`, `off` | `on` | F1 > Screen effects > Screen effects, all: `off` leaves out depth of field, lens flare, heat haze, the overlay and the dark corners and edges at once, whatever their own rows say (not the aim and speed vignette). Live from the menu. |
 | `SUSPECT_NATIVE_WEATHER` | `rain`, `classic` | unset (the title's) | F1 > Screen effects > Weather. GAME + RAIN (`rain`): the title's own weather, with rain falling in the wet weathers that come without it, in free roam only. VARIED (`classic`, with that rain too): the weather walks every weather type when it is stuck; seasons and story chapters are not followed (title patch, 1.0.2.1 executable). |
 
 ### Memory (F1 > Memory, from Darner)

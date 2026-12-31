@@ -637,6 +637,16 @@ shadows of far lights by rays (`distant_rt_shadows`), the light in the depth of 
 (`leave_out`). What they write stays as it was. Without rays the memory of the layer one sees through is left out as well: glasses glow indoors with it.
 A left-out draw counts as `left out` in the log's line of counts.
 
+The rows under F1 > Stats panel > Pass profiler are the switches that count at once. What has none, and why:
+
+* **Shadow maps** (sun and lamps) are plain draws into depth. Nothing here tells them from the depth the picture itself is drawn with first, and
+  whether the engine keeps a map for later frames (an empty one would stay empty after the switch is on again) is not known.
+* **Reflections as a whole.** Some passes of that chain (the ray bins and tile lists) write how many groups the later ones run. Without them those numbers come
+  from old memory, which could stop the card. The engine's own `reflection_quality` makes its pictures and lists anew when it changes, and players' games ended at that, so
+  it waits for the next start. With ray tracing off, `reflection_estimate` takes away the work that fills in for rays, and the image is cleared.
+* **Fog and light in the air as a whole.** The programs of the air's volumes are known, but not all that they write, so what would have to be cleared is not known.
+  `water_light` and the engine's `volumetrics_quality` count at once.
+
 ## Light without rays
 
 `estimate.rs`, `shaders/estimate.hlsl` (from Darner's `ambient.rs`, `mirror.rs` and `light_records.rs`). With `ray_tracing` off the engine's rays find

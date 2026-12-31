@@ -753,6 +753,8 @@ pub(super) const STARTS: &[Start] = &[
     // Shown by default, unlike the rows above: off (`SUSPECT_NATIVE_NO_HEAT_HAZE=1`) leaves out the
     // shimmer alone, where the Lighting tab's `leave_out` also skips the heap defrag.
     Start { key: "heat_haze", store: Store::Menu, values: ON_OFF, first: Some("SUSPECT_NATIVE_NO_HEAT_HAZE") },
+    // All of these at once (`crate::engine::effects`), to see what they cost.
+    Start { key: "post_effects", store: Store::Menu, values: ON_OFF, first: Some("SUSPECT_NATIVE_POST_EFFECTS") },
     // DLSS Ray Reconstruction (`SUSPECT_NATIVE_RR=1`): off by default, at the next start.
     Start { key: "ray_reconstruction", store: Store::Menu, values: OFF_ON, first: Some("SUSPECT_NATIVE_RR") },
     // Its model (`SUSPECT_NATIVE_RR_PRESET`): NGX's own pick by default, shown as F (what it picks on a

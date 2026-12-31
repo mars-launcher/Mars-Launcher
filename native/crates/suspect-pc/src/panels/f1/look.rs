@@ -271,7 +271,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
         &[
             (
                 "look.section.effects",
-                &["+vignette", "+aim_vignette", "+darkening_strength", "+screen_gradient", "+screen_overlay", "+lens_flare", "+depth_of_field", "+heat_haze", "+weather"],
+                &["+vignette", "+aim_vignette", "+darkening_strength", "+screen_gradient", "+screen_overlay", "+lens_flare", "+depth_of_field", "+heat_haze", "+post_effects", "+weather"],
             ),
             ("look.section.blur", &["motion_blur", "motion_blur_limit", "motion_blur_scale"]),
         ],
@@ -367,10 +367,12 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
                 &[
                     "+stats_passes",
                     "+ares",
+                    "+reflection_estimate",
                     "+distant_rt_shadows",
                     "directional_screen_space_shadow_quality",
                     "+water_light",
                     "volumetrics_quality",
+                    "+post_effects",
                     "+depth_of_field",
                     "+lens_flare",
                     "+leave_out",
@@ -4344,6 +4346,7 @@ fn start_at_once(key: &str) -> bool {
         || super::lighting::locked(key)
         || (key == "ds_haptics" && crate::panels::f1::base::modules::gameinput::dualsense_haptics_live())
         || super::extra::live_row(key)
+        || super::base::ours::at_once(key)
         || suspect_input::dualsense::is(key)
 }
 

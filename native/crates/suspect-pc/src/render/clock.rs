@@ -48,7 +48,7 @@ const TOP: usize = 4;
 
 /// Programs of the engine's whose work is known, by their sums (as in [`super::light`], [`super::recorder::estimate`], [`super::rr`] and
 /// [`super::crash`]).
-const KNOWN: [(&str, usize); 23] = [
+const KNOWN: [(&str, usize); 26] = [
     // Shadows of far lights by rays, and of hair in the light of lamps.
     ("a1b20bc47e3c9597", SHADOWS),
     ("e8c962358d862e3f", SHADOWS),
@@ -61,6 +61,11 @@ const KNOWN: [(&str, usize); 23] = [
     ("6f225b641c5b0708", VOLUMETRICS),
     ("b7de1a805fbbac3c", VOLUMETRICS),
     ("0b922bb75dab88ed", VOLUMETRICS),
+    // The same two lights smoothed over frames, and resolved.
+    ("c7fd991b910dc7fe", VOLUMETRICS),
+    ("89ed0b981f99573c", VOLUMETRICS),
+    // The shimmer over hot ground.
+    ("731a39171b568298", POST),
     // Rays of reflections, their resolves, and mirrors.
     ("7168dd781ca7efb9", REFLECTIONS),
     ("fd8393c7f4e0e3da", REFLECTIONS),
@@ -419,6 +424,7 @@ mod tests {
         assert_eq!(of("mirrored light, ours"), "Reflections");
         assert_eq!(of("Ares lighting"), "Ares lighting");
         assert_eq!(of("upscaling"), "Post-process");
+        assert_eq!(of("cs=731a39171b568298"), "Post-process");
         for unknown in ["cs=0000000000000001", "draws  to [tex1:Target]", "copies", "structures for rays", "?"] {
             assert_eq!(of(unknown), "Other", "{unknown}");
         }

@@ -14,11 +14,13 @@ const HAZE: usize = 2;
 const FOCUS: usize = 3;
 const OVERLAY: usize = 4;
 const FLARES: usize = 5;
+/// All of the above at once, whatever is chosen for each.
+const ALL: usize = 6;
 /// Which of them are left out.
-static WITHOUT: [AtomicBool; 6] = [const { AtomicBool::new(false) }; 6];
+static WITHOUT: [AtomicBool; 7] = [const { AtomicBool::new(false) }; 7];
 
 fn left_out(effect: usize) -> bool {
-    WITHOUT[effect].load(Relaxed)
+    [effect, ALL].iter().any(|&e| WITHOUT[e].load(Relaxed))
 }
 
 /// Whether the player wants an effect.
@@ -30,6 +32,7 @@ pub fn keep(effect: ScreenEffect, kept: bool) {
         ScreenEffect::DepthOfField => FOCUS,
         ScreenEffect::Overlay => OVERLAY,
         ScreenEffect::LensFlare => FLARES,
+        ScreenEffect::All => ALL,
         ScreenEffect::AimVignette => return,
     };
     WITHOUT[effect].store(!kept, Relaxed);
@@ -48,6 +51,7 @@ pub fn darken(part: Option<f32>) {
 /// How much there is of one of the two.
 fn part_of(effect: usize) -> f32 {
     match DARKENING.load(Relaxed) {
+        _ if WITHOUT[ALL].load(Relaxed) => 0.0,
         BY_EACH => f32::from(!left_out(effect)),
         bits => f32::from_bits(bits),
     }
@@ -276,6 +280,7 @@ mod tests {
         darken(Some(0.25));
         assert_eq!(ask(), (0.875, 0.125, laid(1.0)));
         assert_eq!(without(ScreenEffect::DarkEdges, ask), (0.875, 0.125, laid(1.0)), "the part has the say");
+        assert_eq!(without(ScreenEffect::All, ask), (1.0, 0.0, laid(0.0)), "but not over the switch for all");
         darken(Some(-1.0));
         assert_eq!(ask(), (0.5, 0.5, laid(4.0)));
     }
@@ -312,6 +317,10 @@ mod tests {
         turn();
         assert_eq!(now(), 4);
         without(ScreenEffect::DepthOfField, turn);
+        assert_eq!(now(), 0);
+        turn();
+        assert_eq!(now(), 4);
+        without(ScreenEffect::All, turn);
         assert_eq!(now(), 0);
         turn();
         assert_eq!(now(), 4);

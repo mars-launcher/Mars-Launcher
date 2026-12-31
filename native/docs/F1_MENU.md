@@ -152,6 +152,7 @@ The rows players change most (each is in its own tab too), then the pinned rows 
 | Lens flare | menu `lens_flare` | works |
 | Depth of field | menu `depth_of_field` | works |
 | Heat haze | menu `heat_haze` | works |
+| Screen effects, all | menu `post_effects` | works, at once: leaves out all of the above but the aim and speed vignette (`engine/effects.rs`) |
 | Weather | menu `weather` | works |
 
 ### Motion blur

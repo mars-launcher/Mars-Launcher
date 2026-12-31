@@ -1,6 +1,6 @@
 //! Rows of the menu that are settings of this program (`crate::settings`): Darner keeps them in the menu's own file, here they are in `settings.ini`
 //! with all the others. A row whose setting this program gets later is found by its name.
-use suspect_game::settings::Setting;
+use suspect_game::settings::{SETTINGS, Setting, Target, When};
 
 use crate::settings::{self, Shown};
 
@@ -87,6 +87,13 @@ pub(crate) fn is(row: &str) -> bool {
     shown(row).is_some()
 }
 
+/// It is about light or effects of the screen, and counts while the game runs.
+pub(crate) fn at_once(row: &str) -> bool {
+    let name = name(row);
+    let of = |s: &Setting| matches!(s.target, Target::Light(_) | Target::ScreenEffect(_) | Target::Darkening);
+    SETTINGS.iter().any(|s| s.key == name && of(s) && matches!(s.when, When::Now | When::Reset))
+}
+
 /// An environment variable says what it is.
 pub(crate) fn fixed(row: &str) -> bool {
     shown(row).is_some_and(|o| o.fixed.is_some())
@@ -95,6 +102,14 @@ pub(crate) fn fixed(row: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_switch_for_one_effect_counts_at_once() {
+        for row in ["ares", "reflection_estimate", "distant_rt_shadows", "water_light", "post_effects", "depth_of_field", "lens_flare", "leave_out"] {
+            assert!(at_once(row), "{row}");
+        }
+        assert!(!at_once("ray_tracing") && !at_once("aim_vignette") && !at_once("ray_reconstruction") && !at_once("fg_backend"));
+    }
 
     #[test]
     fn every_value_of_a_row_is_a_choice_of_its_setting() {

@@ -295,6 +295,8 @@ pub enum ScreenEffect {
     Overlay,
     /// The flares of the sun and of lamps in the lens.
     LensFlare,
+    /// All of them but [`ScreenEffect::AimVignette`] at once: 0 leaves them out, whatever is chosen for each.
+    All,
 }
 
 /// What an option of [`Target::Light`] is about.
@@ -1355,6 +1357,16 @@ pub const SETTINGS: &[Setting] = &[
         env: Some("SUSPECT_NATIVE_LENS_FLARE"),
     },
     Setting {
+        key: "post_effects",
+        page: Page::Picture,
+        label: "Screen effects, all",
+        about: "Off: no blur out of focus, lens flare, heat haze, overlay, dark corners or edges, whatever their own rows say.",
+        target: Target::ScreenEffect(ScreenEffect::All),
+        choices: SWITCH,
+        when: When::Now,
+        env: Some("SUSPECT_NATIVE_POST_EFFECTS"),
+    },
+    Setting {
         key: "weather",
         page: Page::Picture,
         label: "Weather",
@@ -1862,7 +1874,7 @@ mod tests {
 
     #[test]
     fn the_screen_effects_keep_the_titles_look_unless_asked() {
-        let keys = ["depth_of_field", "vignette", "aim_vignette", "dark_edges", "heat_haze"];
+        let keys = ["depth_of_field", "vignette", "aim_vignette", "dark_edges", "heat_haze", "post_effects"];
         for key in keys {
             let s = SETTINGS.iter().find(|s| s.key == key).expect(key);
             assert!(matches!(s.target, Target::ScreenEffect(_)), "{key}");
