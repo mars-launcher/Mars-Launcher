@@ -20,7 +20,7 @@ b,h1,h2,h3{font-weight:600}svg.ic{width:1em;height:1em;flex:none;fill:currentCol
 body:not([data-page=home]) #name{opacity:0;transform:translate(-50%,-90%)}
 
 /* The window frame: dark glass over the planet; see-through on Play so the sky stays big */
-#frame{position:fixed;inset:10px 10px 50px;z-index:1;border:1px solid var(--edge);border-radius:18px;background:rgba(11,10,12,.88);backdrop-filter:blur(10px);box-shadow:0 30px 80px rgba(0,0,0,.6);transition:background .3s,border-color .3s,box-shadow .3s}
+#frame{position:fixed;inset:10px;z-index:1;border:1px solid var(--edge);border-radius:18px;background:rgba(11,10,12,.88);backdrop-filter:blur(10px);box-shadow:0 30px 80px rgba(0,0,0,.6);transition:background .3s,border-color .3s,box-shadow .3s}
 body[data-page=home] #frame{background:rgba(11,10,12,0);border-color:transparent;backdrop-filter:none;box-shadow:none}
 header{position:fixed;top:11px;left:11px;right:11px;height:74px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;padding:0 18px;z-index:5;border-bottom:1px solid var(--hair)}
 body[data-page=home] header{border-color:transparent}
@@ -35,13 +35,24 @@ nav [aria-current],nav [aria-current]:hover{background:var(--fire);border-color:
 .find kbd{font:inherit;font-size:11px;line-height:1;padding:3px 7px;border:1px solid var(--edge);border-radius:5px}
 .gpu{display:flex;align-items:center;gap:7px;padding:2px 9px;border:1px solid var(--edge);border-radius:6px;background:var(--glass);font-size:11px;color:var(--soft);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}.gpu::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--fire);flex:none}
 
-main{position:fixed;inset:86px 11px 50px;z-index:2}
-.page{position:absolute;inset:0;padding:12px 16px 30px;opacity:0;visibility:hidden;transform:translateY(12px);transition:opacity .2s,transform .4s var(--ease),visibility 0s .2s}
+main{position:fixed;inset:86px 11px 10px;z-index:2}
+.page{position:absolute;inset:0;padding:12px 16px 14px;opacity:0;visibility:hidden;transform:translateY(12px);transition:opacity .2s,transform .4s var(--ease),visibility 0s .2s}
 .page.on{opacity:1;visibility:visible;transform:none;transition:opacity .3s .08s,transform .5s .05s var(--ease),visibility 0s}
 .glass{background:var(--glass);border:1px solid var(--edge);border-radius:var(--r);backdrop-filter:blur(14px)}
 
-/* Play: the quick settings as cards above the action bar */
-.dock{position:absolute;left:50%;transform:translateX(-50%);bottom:40px;width:min(100% - 32px,1180px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+/* Play: one large pill in the middle, Rage Mode beside it, the quick settings as bordered cards under them */
+.dock{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(30*var(--u));width:min(100% - 32px,calc(1240*var(--u)));display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(12*var(--u))}
+.start{grid-column:1/-1;display:flex;justify-content:center;align-items:center;gap:calc(22*var(--u));margin-bottom:calc(14*var(--u))}
+.play{width:calc(360*var(--u));height:calc(100*var(--u));display:flex;align-items:center;gap:calc(22*var(--u));padding:0 calc(18*var(--u));border-radius:999px;background:var(--fire);color:var(--on);box-shadow:0 0 0 calc(6*var(--u)) rgba(255,126,64,.24),0 calc(18*var(--u)) calc(44*var(--u)) calc(-12*var(--u)) rgba(255,126,64,.75);transition:background .15s,box-shadow .2s,transform .15s var(--ease)}
+.play:hover{background:var(--hot);transform:translateY(-2px);box-shadow:0 0 0 calc(10*var(--u)) rgba(255,126,64,.28),0 calc(22*var(--u)) calc(48*var(--u)) calc(-12*var(--u)) rgba(255,126,64,.85)}
+.play:active{transform:none}
+.play em{width:calc(66*var(--u));height:calc(66*var(--u));border-radius:50%;background:var(--on);display:grid;place-items:center;flex:none}.play em svg{width:calc(24*var(--u));height:calc(28*var(--u));margin-left:calc(4*var(--u));fill:var(--fire)}
+.play b{display:block;font-size:calc(40*var(--u));line-height:1.02;letter-spacing:-.01em}.play i{display:block;font-style:normal;font-weight:600;font-size:calc(17*var(--u));opacity:.78}
+.rage{min-width:calc(292*var(--u));height:calc(100*var(--u));display:flex;align-items:center;gap:calc(16*var(--u));padding:0 calc(26*var(--u)) 0 calc(18*var(--u));border-radius:999px;border-width:1.5px;transition:border-color .18s,background .18s,transform .15s var(--ease)}
+.rage:hover{border-color:var(--fire);transform:translateY(-2px)}
+.rage em{width:calc(62*var(--u));height:calc(62*var(--u));border-radius:50%;border:1px solid var(--edge);display:grid;place-items:center;flex:none;font-style:normal;font-size:calc(27*var(--u))}
+.rage span{display:flex;flex-direction:column;flex:1;white-space:nowrap}.rage small{font-size:calc(17*var(--u));color:var(--dim)}.rage b{font-size:calc(22*var(--u))}
+.rage[aria-checked=true]{border-color:var(--fire);background:rgba(70,30,14,.84)}.rage[aria-checked=true] em{border-color:var(--fire);background:var(--fire);color:var(--on)}
 .tile{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"ic end" "name name" "value value";align-content:center;height:112px;padding:0 15px;transition:border-color .18s,background .18s,transform .15s var(--ease)}
 .tile:hover,.tile[aria-expanded=true]{background:var(--glass2);border-color:var(--fire);transform:translateY(-3px)}
 .tile em{grid-area:ic;justify-self:start;width:34px;height:34px;margin-bottom:6px;border-radius:9px;background:rgba(247,244,242,.08);display:grid;place-items:center;font-style:normal;font-size:18px;color:var(--soft)}
@@ -54,16 +65,6 @@ main{position:fixed;inset:86px 11px 50px;z-index:2}
 .sw::after{content:"";position:absolute;left:3px;top:50%;height:calc(100% - 6px);aspect-ratio:1;border-radius:50%;background:var(--soft);transform:translateY(-50%);transition:left .28s var(--ease),background .2s}
 .sw.on,.sw[aria-checked=true]{background:var(--fire);border-color:var(--fire)}.sw.on::after,.sw[aria-checked=true]::after{left:calc(100% - 3px);transform:translate(-100%,-50%);background:var(--on)}
 .lamp{display:block;width:12px;height:12px;border-radius:50%;background:rgba(247,244,242,.2);flex:none}.lamp.on{background:var(--fire);box-shadow:0 0 0 4px var(--lit)}
-
-/* The action bar, on every page: Rage Mode, Launch, what is set */
-#bar{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:14px;padding:7px 12px;border:1px solid var(--edge);border-radius:14px;background:rgba(22,18,20,.97);box-shadow:0 12px 36px rgba(0,0,0,.55);max-width:calc(100vw - 24px)}
-.rage{display:flex;align-items:center;gap:8px;height:34px;padding:0 13px;border:1px solid var(--edge);border-radius:9px;background:rgba(247,244,242,.04);font-size:12px;white-space:nowrap;transition:border-color .18s,background .18s}
-.rage:hover{border-color:var(--fire)}.rage:disabled{cursor:default;border-color:var(--edge)}.rage svg.ic{font-size:16px;color:var(--fire)}.rage b{color:var(--hot);text-transform:uppercase}.rage i{font-style:normal;color:var(--soft)}
-.rage[aria-checked=true]{border-color:var(--fire);background:rgba(90,36,14,.85)}
-.play{display:flex;align-items:center;gap:13px;height:48px;padding:0 30px;border-radius:10px;background:linear-gradient(180deg,var(--hot),#ee6228);color:var(--on);box-shadow:0 0 0 1px rgba(255,180,140,.4),0 0 24px rgba(255,126,64,.55);white-space:nowrap;transition:box-shadow .2s,transform .15s var(--ease)}
-.play:hover{transform:translateY(-1px);box-shadow:0 0 0 2px rgba(255,190,150,.6),0 0 34px rgba(255,126,64,.8)}.play:active{transform:none}.play>svg{width:17px;height:20px;fill:#fff}
-.play b{display:block;font-size:17px;line-height:1.15;color:#fff;text-transform:uppercase;letter-spacing:.02em}.play i{display:block;font-style:normal;font-size:11px;line-height:1.2;color:#fff;opacity:.85}
-.tele{display:flex;align-items:center;gap:9px;height:34px;padding:0 13px;border:1px solid var(--edge);border-radius:9px;background:rgba(247,244,242,.04);font-size:12px;color:var(--soft);white-space:nowrap;overflow:hidden}.tele span+span::before{content:"\2022";margin-right:9px;color:var(--dim)}
 
 /* Settings: categories, the settings, what they mean for this PC */
 #settings{display:grid;gap:8px 14px;grid-template:auto minmax(0,1fr) auto/218px minmax(0,1fr) 288px;grid-template-areas:"h1 h2 h3" "rail list side" "rail about side"}
@@ -118,7 +119,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 .hw .tip2{margin-top:9px;padding:6px 10px;border:1px solid rgba(255,180,92,.45);border-radius:8px;background:rgba(96,48,8,.55);font-size:11.5px;color:#ffd9b8}
 #save{display:none;gap:8px;z-index:6}#save.on{display:flex}#save .btn{padding-inline:12px}
 .side #save{display:grid;grid-template-columns:1fr 1fr;flex:none;padding:11px}.side #save span{display:none}.side #keep{grid-column:1/-1;order:-1;padding-block:9px}.side #load{grid-column:1/-1}#load[hidden]{display:none}
-body>#save{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);align-items:center;padding:10px 13px;background:var(--glass2);box-shadow:0 14px 40px rgba(0,0,0,.55)}body>#save span{margin:0 10px 0 4px}body>#save #preset,body>#save #load{display:none}
+body>#save{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);align-items:center;padding:10px 13px;background:var(--glass2);box-shadow:0 14px 40px rgba(0,0,0,.55)}body>#save span{margin:0 10px 0 4px}body>#save #preset,body>#save #load{display:none}
 
 /* Pop-up choices */
 .menu{position:fixed;z-index:20;background:rgba(20,17,20,.98);border:1px solid var(--edge);border-radius:var(--r);padding:6px;box-shadow:0 18px 50px rgba(0,0,0,.6);max-height:min(430px,70vh);overflow:auto;transform-origin:var(--o);animation:pop .18s var(--ease)}
@@ -169,9 +170,9 @@ body>#save{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);align-
 @media(max-width:1259px){nav svg.ic{display:none}nav button{padding:0 10px}.brand small{display:none}}
 @media(max-width:1099px){header{grid-template-columns:auto minmax(0,1fr) minmax(0,150px);padding:0 12px}.gpu{display:none}.brand div{display:none}nav{justify-self:center;overflow-x:auto;max-width:100%}
  #settings{grid-template:auto minmax(0,1fr) auto auto/204px minmax(0,1fr);grid-template-areas:"h1 h2" "rail list" "rail about" "rail side"}.colh.c3,.panel{display:none}.side{overflow:visible}.side #save{grid-template-columns:repeat(4,auto)}.side #keep{grid-column:auto;order:0}.side #load{grid-column:auto}}
-@media(max-height:690px){#tabs small{display:none}#tabs button{padding-block:4px}.tile{height:92px}.tile em{display:none}.tile{grid-template-areas:"name end" "value end"}.tile .chev,.tile .sw,.tile .lamp{align-self:center;margin:0}#info{height:62px}}
-@media(max-width:760px){#frame{inset:4px 4px 46px}header{grid-template-columns:minmax(0,1fr) 44px;left:6px;right:6px;top:5px}.brand{display:none}nav{grid-column:1}.top{grid-column:2}.find input{width:0}.find kbd{display:none}main{inset:80px 5px 46px}
- .dock{grid-template-columns:1fr 1fr;gap:6px}.tile{height:84px}.tile em{display:none}.tile{grid-template-areas:"name end" "value end"}.tele{display:none}.rage i{display:none}.play{padding:0 16px}.play i{display:none}
+@media(max-height:690px){.play,.rage{height:calc(88*var(--u))}#tabs small{display:none}#tabs button{padding-block:4px}.tile{height:92px}.tile em{display:none}.tile{grid-template-areas:"name end" "value end"}.tile .chev,.tile .sw,.tile .lamp{align-self:center;margin:0}#info{height:62px}}
+@media(max-width:760px){#frame{inset:4px}header{grid-template-columns:minmax(0,1fr) 44px;left:6px;right:6px;top:5px}.brand{display:none}nav{grid-column:1}.top{grid-column:2}.find input{width:0}.find kbd{display:none}main{inset:80px 5px 4px}
+ .start{flex-wrap:wrap}.play,.rage{width:100%}.dock{grid-template-columns:1fr 1fr;gap:6px}.tile{height:84px}.tile em{display:none}.tile{grid-template-areas:"name end" "value end"}
  #settings{grid-template:auto minmax(0,1fr) auto auto/minmax(0,1fr);grid-template-areas:"rail" "list" "about" "side"}.colh{display:none}#tabs{flex-direction:row}#tabs button{width:auto;grid-template-columns:28px auto}#tabs small,#tabs i{display:none}.cost{display:none}.side #save{grid-template-columns:1fr 1fr}
  .row{grid-template-columns:1fr;gap:7px;padding-block:10px}.ctl{justify-content:flex-start}.two,.duo,.item{grid-template-columns:1fr}.maker{height:112px}.loads{grid-template-columns:1fr 1fr}.fam,.sets{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01s!important;animation:none!important}}
@@ -180,6 +181,7 @@ sup,.star{color:var(--fire);font-weight:700}.seg button sup{margin-left:3px}.seg
 .tip{position:fixed;inset:auto;margin:0;pointer-events:none;width:340px;max-width:70vw;padding:12px 14px;text-align:left;white-space:normal;font-weight:400;font-size:.92rem;line-height:1.4;color:var(--ink);background:rgba(20,17,20,.98);border:1px solid var(--fire);border-radius:var(--r);box-shadow:0 18px 50px rgba(0,0,0,.6)}
 .row .ask{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 12px;margin:2px 0 6px;padding:10px 14px;border:1px solid var(--edge);border-radius:var(--r)}
 .ask p{margin:0 auto 0 0;font-weight:600}.ask p.plain{flex-basis:100%;order:-1;font-weight:400;color:var(--soft)}.ask p:not(.plain){order:-2;flex-basis:100%}.ask .btn.yes{border-color:var(--fire)}
+#home{padding:0}
 </style>
 </head>
 <body data-page="home">
@@ -200,7 +202,6 @@ sup,.star{color:var(--fire);font-weight:700}.seg button sup{margin-left:3px}.seg
  <section class="page" id="help"><div class="wrap"><p class="lead">What every setting does. In the game, press F10 for the menu.</p><div class="duo"><div class="glass"><h2>Ares</h2><p>Ares is Mars's own lighting for playing with ray tracing off. It looks at what stands close to each spot on the screen, so walls tint the floor in front of them, and corners and the ground under things get darker.</p><p>To use it, open Settings, then Lighting. Set Lighting to Off and pick a level:</p><ul><li><b>Off</b>: the plain light estimate only.</li><li><b>Performance</b>: looks about 4 m around. The cheapest.</li><li><b>Balanced</b>: about 6 m.</li><li><b>Quality</b>: about 8 m and the smoothest.</li><li><b>Mock ray tracing</b>: about 14 m and twice the samples of Quality. It costs the most frames. It is not real ray tracing: it only sees what is on the screen.</li></ul><p>On an RX 6900 XT at 2560 × 1440 the first three levels take about 0.8, 1.1 and 2 ms a frame; mock ray tracing has not been measured. Colour bounce and Contact shadows set how strong each effect is. Ares does nothing while ray tracing is on.</p><h3>How it works</h3><ol><li>It starts from the game's rough light estimate, which only knows from afar how bright each part of the view is.</li><li>For each spot on the screen, it looks along short lines around it for things close by that cover part of the sky or room above that spot.</li><li>The covered part gets the light that thing gave off the frame before, so a red wall tints the floor and a narrow gap stays dark. The open part keeps the light around it.</li><li>It averages this over several frames and smooths it along surfaces, so it does not look grainy.</li></ol><p>It only knows what is on the screen: something behind you, or hidden behind something else, gives no Ares light or shadow. After a sudden camera jump it starts again, so the light may take a moment to settle.</p></div><div class="glass care"><h2>Polaris cards are not guaranteed to work</h2><p>Polaris means AMD's RX 400 and RX 500 cards, such as the RX 570, 580 and 590.</p><p>Mars cannot start on them today. The game draws its world with mesh shaders, and these cards have none.</p><p>Support is being worked on, but there is no promise it will work. Even if it does, expect very low frame rates: other projects report about 3 to 11 frames a second on an RX 580.</p></div><div class="glass"><h2>Speed and memory</h2><ul><li><b>Faster startup</b>: on the first load Mars passes the account screen for you and shortens the waits before the game. If the game is not the version it knows, it changes nothing.</li><li><b>Vulkan renderer</b> (Settings): draws through VKD3D-Proton instead of Direct3D 12. It can be slower. If it cannot start, Mars uses Direct3D 12.</li><li><b>Auto quality target</b>: with Ares, lowers its level while the frame rate is under your target and raises it again when there is room. It changes nothing else.</li><li><b>Memory guard</b>: when 85% of the PC's memory is in use, Mars lets go of textures that are not on screen.</li><li><b>Stage timers</b>: press F3 in the game to see where the processor's time goes in each frame.</li><li><b>Edge shading</b>: draws less detail towards the edges of the screen. Off unless you pick Low, Medium or High. The gain may be small.</li><li><b>Pass profiler</b> (F10, then Stats panel): adds the graphics card's heaviest jobs to the F3 panel. Many are only listed as Other.</li><li><b>Wave32</b>: a trial for Ares, off unless you set SUSPECT_NATIVE_ARES_WAVE32=1. It may change nothing.</li><li><b>Upscaling</b>: FSR 4.1.2 on cards that support it. Pick Quality, Balanced or Performance, and the sharpness, in the F10 menu.</li></ul></div></div><div class="jump" id="jump" aria-label="Jump to a group"></div><div class="guide" id="guide"></div></div></section>
 </main>
 <dialog id="ask" role="alertdialog" aria-label="This mode can't run"></dialog>
-<div id="bar"></div>
 <div class="glass" id="save" role="status"><span></span><button class="btn" id="undo">Undo All</button><button class="btn go" id="keep">Apply Changes</button><button class="btn" id="preset">Save Preset</button><button class="btn" id="load" hidden>Load my preset</button></div>
 <div id="say" role="status"></div>
 <script>/*HOST*/</script>
