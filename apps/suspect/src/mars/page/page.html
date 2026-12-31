@@ -43,11 +43,11 @@ main{position:fixed;inset:86px 11px 10px;z-index:2}
 /* Play: Play and Rage Mode over the two quick settings, one even grid; borders and corners as on Settings */
 .dock{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(30*var(--u));width:min(100% - 32px,max(540px,calc(674*var(--u))));display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .start{display:contents}
-.play{height:calc(96*var(--u));display:flex;align-items:center;justify-content:center;gap:16px;border:1px solid var(--fire);border-radius:var(--r);background:var(--fire);color:var(--on);box-shadow:0 14px 30px -14px rgba(0,0,0,.85);transition:background .15s,border-color .15s}
-.play:hover{background:var(--hot);border-color:#ffd7c2}
+.play{height:calc(96*var(--u));display:flex;align-items:center;justify-content:center;gap:16px;border:1px solid #ffc4a0;border-radius:var(--r);background:var(--fire);color:var(--on);box-shadow:0 14px 30px -14px rgba(0,0,0,.85);transition:background .15s,border-color .15s}
+.play:hover{background:var(--hot);border-color:#ffe3d3}
 .play em{width:44px;height:44px;border-radius:var(--r1);background:var(--on);display:grid;place-items:center;flex:none}.play em svg{width:17px;height:20px;margin-left:3px;fill:var(--fire)}
 .play b{display:block;font-size:28px;line-height:1.1}.play i{display:block;font-style:normal;font-weight:600;font-size:13px;opacity:.78}
-.rage,.tile{display:grid;grid-template-columns:40px minmax(0,1fr) auto;column-gap:12px;align-items:center;align-content:center;padding:0 14px;border:1px solid var(--edge);border-radius:var(--r);background:rgba(20,16,18,.88);transition:border-color .18s,background .18s}
+.rage,.tile{display:grid;grid-template-columns:40px minmax(0,1fr) auto;column-gap:12px;align-items:center;align-content:center;padding:0 14px;border:1px solid rgba(247,244,242,.4);border-radius:var(--r);background:rgba(20,16,18,.88);transition:border-color .18s,background .18s}
 .rage{height:calc(96*var(--u))}.tile{height:calc(80*var(--u));grid-template-areas:"ic name end" "ic value end"}
 .rage:hover,.tile:hover,.tile[aria-expanded=true]{border-color:var(--fire)}
 .rage em,.tile em{width:40px;height:40px;border-radius:var(--r1);background:rgba(247,244,242,.07);display:grid;place-items:center;font-style:normal;font-size:20px;color:var(--soft)}
