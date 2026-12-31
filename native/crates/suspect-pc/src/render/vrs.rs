@@ -3,7 +3,8 @@
 //! A small picture with one byte for each tile of the screen says for how many pixels the pixel program runs once: 1x1 in the middle, then a ring
 //! of 2x1 (at the sides) and 1x2 (above and below), and 2x2 outside that. It counts only for draws into the scene's own targets, which are known
 //! by its depth: the one bound with the engine's surfaces ([`rr::SURFACES`]), at the same size. Shadow maps, smaller targets and the interface do
-//! not have it bound, so every pixel of theirs is shaded; so is that of a draw whose pixel program writes memory by its address. Depth and the
+//! not have it bound, so every pixel of theirs is shaded; so is that of a draw whose pixel program writes memory by its address or leaves out pixels
+//! by the quad mask. Depth and the
 //! edges of triangles are at full size either way. Programs for dispatches are not touched by it. Not done: coarser shading where things move fast.
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};

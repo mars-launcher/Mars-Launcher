@@ -1180,9 +1180,14 @@ impl Recorder {
                 self.tracker.memory();
             }
             self.tracker.emit(&list);
-            // (A pixel program that writes memory by its address would leave holes there at a coarse rate.)
-            let writes = made.plan.stages.iter().any(|s| s.stage == super::desc::Stage::Pixel && !(s.uavs.is_empty() && s.root_uavs.is_empty()));
-            self.shade(&list, !writes);
+            // (A pixel program that writes memory by its address would leave holes there at a coarse rate; one that leaves out pixels of each four by
+            // their places, [`Stage::Quad`](super::desc::Stage::Quad), would leave out whole blocks.)
+            let exact = made.plan.stages.iter().any(|s| match s.stage {
+                super::desc::Stage::Quad => true,
+                super::desc::Stage::Pixel => !(s.uavs.is_empty() && s.root_uavs.is_empty()),
+                _ => false,
+            });
+            self.shade(&list, !exact);
             let counted = if listing::on() { listing::count(&list) } else { None };
             let mut drawn = true;
             let began = slow::begins();
