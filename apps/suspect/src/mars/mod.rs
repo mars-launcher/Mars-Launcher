@@ -296,6 +296,13 @@ fn hear(text: &str) {
             format!("MARS.wiped({freed},{},{why})", mars.shaders())
         })),
         "look" => beside(Box::new(|| format!("MARS.found({})", mars.look()))),
+        // Its licence does not let Mars carry it: the person gets it from its makers. The address is fixed here, not the page's.
+        "noexcuse" => {
+            use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+            use windows::core::w;
+            // SAFETY: fixed strings; no window of ours is handed over.
+            unsafe { ShellExecuteW(None, w!("open"), w!("https://github.com/versodv/noexcuse-fg/releases/latest"), None, None, SW_SHOWNORMAL) };
+        }
         "copy" => {
             let Some(id) = lines.next().and_then(|id| id.parse::<usize>().ok()) else { return };
             beside(Box::new(move || format!("MARS.copied({id},{})", mars.copy(id).map_or_else(|why| quoted(&why), |()| "null".into()))));

@@ -78,6 +78,7 @@ function control(r){const c=choices(r),v=V[r.k],box=el('div','ctl');
  else if(c.length>4&&c.every((o,i)=>/^[-+]?[\d.]/.test(o)||i===0||/^(Unlimited|None)$/.test(o))&&!/×|:/.test(c.join(''))){const w=el('div','sl'),o=el('output','',v),i=el('input');i.type='range';i.min=0;i.max=c.length-1;i.value=c.indexOf(v);i.setAttribute('aria-label',r.l);i.setAttribute('aria-valuetext',v);
   const f=()=>i.style.setProperty('--f',i.value/i.max*100+'%');f();i.oninput=()=>{o.textContent=c[i.value];i.setAttribute('aria-valuetext',c[i.value]);f();V[r.k]=c[i.value];if(at!==r.k)pickRow(r.k);info();bar();i.closest('.row').classList.toggle('mod',V[r.k]!==saved[r.k])};w.append(o,i);box.append(w)}
  else{const b=el('button','pick',`<span>${v}</span>${chev}`);b.setAttribute('aria-haspopup','listbox');b.setAttribute('aria-expanded','false');b.setAttribute('aria-label',`${r.l}: ${v}`);b.onclick=()=>openMenu(b,c,v,o=>put(r.k,o));box.append(b)}
+ if(r.get){const b=el('button','btn get',r.get[1]);b.onclick=()=>tell(r.get[0]);box.append(b)}
  return box}
 const isNew=r=>r.x==='new';
 function rowEl(r){const d=el('div','row'+(r.k===at?' at':'')+(V[r.k]!==saved[r.k]?' mod':'')+(why(r)?' dim':''));d.dataset.k=r.k;d.append(el('div','nm',r.l),control(r));
@@ -91,6 +92,7 @@ function list(keep){const L=$('#list'),top=keep?L.scrollTop:0,foc=document.activ
   if(hid){const p=el('p','note',`${hid} settings here are for other makers' cards. `),b=el('button','','Change your card');b.onclick=()=>go('card');p.append(b);L.append(p)}}
  L.scrollTop=top;if(foc&&fi>=0)L.querySelector(`[data-k="${foc}"]`)?.querySelectorAll('.ctl button,.ctl input')[fi]?.focus({preventScroll:true})}
 function info(){const r=S[at],I=$('#info'),A=el('div');I.innerHTML='';A.append(el('h2','',r.l),el('p','',r.t));I.append(A);
+ if(r.more)A.append(el('ul','more',r.more.map(t=>`<li>${t}</li>`).join('')));
  const f=el('div','facts');if(why(r))f.append(el('span','',why(r)));
  if(r.k==='rage_mode'&&V.rage_mode==='On'&&!why(r)){const l=rageLess(),u=el('ul','parts');u.setAttribute('aria-label','What Rage Mode does');rageOn().forEach((p,i)=>u.append(((t,no)=>el('li',no?'no':'',no?`<s>${t}</s> Left out since a crash`:t))(p.l+(p.d==='On'?'':': '+V[p.k]),i<l)));A.append(u)}
  if(V[r.k]!==r.d&&!why(r)){const b=el('button','lnk',`Back to ${r.d}`);b.onclick=()=>put(r.k,r.d);f.append(b)}if(f.children.length)A.append(f);
@@ -144,7 +146,7 @@ function dock(){const D=$('#dock'),f=[...D.querySelectorAll('button')].indexOf(d
 function help(){const G=$('#guide'),J=$('#jump'),put=(e,t)=>(e.textContent=t,e);TABS.forEach(([t,groups])=>{const h=el('h2','',icon(TI[t])+'<span></span>');put(h.lastChild,t);G.append(h);
  const j=put(el('button','btn'),t);j.onclick=()=>h.scrollIntoView({behavior:still?'auto':'smooth'});J.append(j);
  groups.forEach(([g,gx,rows])=>{const L=rows.filter(r=>!r.hide);if(!L.length)return;G.append(put(el('h3'),g));const box=el('div','glass');L.forEach(r=>{const d=el('div','item','<b></b><div><p></p><small></small></div>'),only=[r.x,r.tag,gx].includes('nv')?'NVIDIA cards only. ':r.x==='amd'?'AMD cards only. ':'';
-  put(d.querySelector('b'),r.l);put(d.querySelector('p'),r.t);put(d.querySelector('small'),only+(why(r)||(r.c.length>9?`${r.c.length} choices, from ${r.c[0]} to ${r.c[r.c.length-1]}.`:`Choices: ${r.c.join(', ')}.`)+` Usual: ${r.d}.`));box.append(d)});G.append(box)})})}
+  put(d.querySelector('b'),r.l);put(d.querySelector('p'),r.t);if(r.more)d.querySelector('p').after(el('ul','more',r.more.map(t=>`<li>${t}</li>`).join('')));put(d.querySelector('small'),only+(why(r)||(r.c.length>9?`${r.c.length} choices, from ${r.c[0]} to ${r.c[r.c.length-1]}.`:`Choices: ${r.c.join(', ')}.`)+` Usual: ${r.d}.`));box.append(d)});G.append(box)})})}
 
 /* ---------- graphics card ---------- */
 const FAM={AMD:[['RDNA 4','RX 9000 cards'],['RDNA 3','RX 7000 cards'],['RDNA 2','RX 6000 cards'],['Polaris 20','RX 570 and RX 580']],
