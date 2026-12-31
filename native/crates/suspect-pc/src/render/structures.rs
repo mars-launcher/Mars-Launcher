@@ -73,6 +73,9 @@ impl Recorder {
     /// # Safety
     /// As [`Recorder::begin`]; records of the engine's.
     pub(crate) unsafe fn build(&mut self, records: &[usize], to: &[u64], again: &[u8]) {
+        if !self.shared().rays.on() {
+            return;
+        }
         let job = |(i, (&record, &to)): (usize, (&usize, &u64))| {
             let again = again.get(i).is_some_and(|&a| a != 0);
             // SAFETY: the caller's.
@@ -90,6 +93,9 @@ impl Recorder {
     /// # Safety
     /// As [`Self::build`].
     pub(crate) unsafe fn unpack(&mut self, to: &[u64], records: &[usize]) {
+        if !self.shared().rays.on() {
+            return;
+        }
         let known = records.iter().zip(to).filter(|(record, to)| **record != 0 && **to != 0);
         // SAFETY: the caller's.
         let jobs: Vec<Job> =
@@ -141,15 +147,17 @@ impl Recorder {
     /// As [`Recorder::begin`].
     pub(super) unsafe fn structure_of(&mut self, n: usize, i: usize, entry: u32) -> u64 {
         let r = self.shared();
+        // (With ray tracing off, for the whole run, nothing is ever built.)
+        if !r.rays.on() {
+            return r.rays.nothing;
+        }
         // SAFETY: the caller's.
         match unsafe { self.structure_named(n, i, entry) } {
             Some(at) if r.rays.at(at).is_some_and(|(_, built)| built.is_some()) => at,
             // (Nothing is shown there, or nobody built it. While a world loads the engine's programs name structures it has memory for and has never
             // had built: there is nothing in them.)
             other => {
-                if let Some(at) = other
-                    && r.rays.on()
-                {
+                if let Some(at) = other {
                     if r.rays.at(at).is_some() {
                         r.rays.counts.early.fetch_add(1, Relaxed);
                     } else {

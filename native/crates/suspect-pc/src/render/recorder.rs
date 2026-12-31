@@ -2375,7 +2375,9 @@ impl Recorder {
                 let at = roots.table_at(v.slot).map_or(0, |i| self.structure_of(n, i, v.entry));
                 self.set(list, n, v.param, Kind::Shader, at);
                 if let Some(param) = v.places {
-                    let places = r.rays.beside(at).map_or(nothing, |place| r.rays.pool() + place);
+                    // (With ray tracing off nothing is kept beside any.)
+                    let place = if r.rays.on() { r.rays.beside(at) } else { None };
+                    let places = place.map_or(nothing, |place| r.rays.pool() + place);
                     self.set(list, n, param, Kind::Unordered, places);
                 }
             }
