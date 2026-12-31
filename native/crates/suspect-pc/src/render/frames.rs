@@ -178,6 +178,12 @@ pub(super) fn usual() -> Duration {
     SHOWN.usual()
 }
 
+/// How long each of the last `n` took on average, in milliseconds (none: there have not been so many).
+pub(super) fn average(n: usize) -> Option<f32> {
+    let (sum, count) = SHOWN.back().take(n).fold((0u64, 0usize), |(sum, count), took| (sum + u64::from(took), count + 1));
+    (count == n && n > 0).then(|| sum as f32 / 1000.0 / n as f32)
+}
+
 /// It shows another one.
 pub(super) fn shown() {
     static RATE: Mutex<Option<Rate>> = Mutex::new(None);
