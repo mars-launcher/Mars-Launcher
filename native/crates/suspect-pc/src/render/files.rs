@@ -1234,6 +1234,19 @@ impl Files {
         self.counts.trimmed.fetch_add(gone, Relaxed);
     }
 
+    /// Memory is tight ([`super::pressure`]): the textures nobody shows go, however much room there is, and the buffers for rows nobody has. How many
+    /// textures, their bytes, and the bytes of the buffers.
+    pub(super) fn let_go(&self) -> (u64, u64, u64) {
+        let (textures, bytes) = {
+            let mut books = self.books();
+            let kept = books.store.kept_bytes;
+            let gone = books.store.trim(0);
+            (gone, kept - books.store.kept_bytes)
+        };
+        self.counts.trimmed.fetch_add(textures, Relaxed);
+        (textures, bytes, self.card.let_rows_go())
+    }
+
     // ---- Views.
 
     /// The view of a handle is written into a slot in this turn: what there is to show, and it is told of everything that comes.

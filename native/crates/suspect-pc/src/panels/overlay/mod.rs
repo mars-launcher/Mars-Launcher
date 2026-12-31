@@ -30,6 +30,7 @@ use super::figures::Figures;
 use crate::render::figures::{Counted, Kept, Made};
 use crate::render::rr::State;
 use crate::render::slow::{KINDS, On};
+use crate::render::timers;
 use crate::{render, settings};
 use draw::theme;
 use look::{Look, Part};
@@ -130,6 +131,8 @@ struct Facts {
     build: &'static str,
     made: Made,
     each: Option<Each>,
+    /// Milliseconds a frame of each stage on the processor.
+    stages: Option<[f32; timers::STAGES]>,
     /// Milliseconds Reflex holds each frame back, if it is on.
     reflex: Option<f32>,
     pipelines: u64,
@@ -266,6 +269,9 @@ impl Facts {
             // (While some are being made, stutter and missing things come from that.)
             rows.push(if n.waiting > 0 { metric("Shaders", format!("{} queued", n.waiting), theme::WARNING) } else { metric("Shaders", "Ready".into(), theme::TEXT_THIRD) });
             rows.push(small("Pipelines", self.pipelines.to_string(), theme::TEXT_THIRD));
+            if let Some(stages) = self.stages {
+                rows.extend(timers::NAMES.iter().zip(stages).map(|(&name, ms)| small(name, format!("{ms:.1} ms"), theme::TEXT_THIRD)));
+            }
             parts.push(rows);
         }
         if look.has(Part::Specs) {
@@ -405,6 +411,7 @@ impl Overlay {
             build: option_env!("SUSPECT_NATIVE_BUILD_ID").unwrap_or("dev"),
             made: render::figures::made(size),
             each: self.each,
+            stages: timers::now(),
             reflex: render::reflex::holds(),
             pipelines: counted.pipelines,
             card,

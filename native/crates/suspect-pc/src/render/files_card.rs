@@ -724,6 +724,19 @@ impl Card {
         }
     }
 
+    /// The buffers for rows nobody has go at once, not only after a while without use. How many bytes.
+    pub(super) fn let_rows_go(&self) -> u64 {
+        let free: Vec<Arc<Chunk>> = {
+            let mut room = lock(&self.room);
+            room.now = None;
+            let (free, held): (Vec<_>, Vec<_>) = room.all.drain(..).partition(|c| Arc::strong_count(c) == 1);
+            room.all = held;
+            free
+        };
+        // (Dropped outside the lock: it takes a while.)
+        free.iter().map(|c| c.bytes).sum()
+    }
+
     /// Whether the card, or the worker, has something of ours to do.
     fn busy(&self) -> bool {
         // SAFETY: a plain query.

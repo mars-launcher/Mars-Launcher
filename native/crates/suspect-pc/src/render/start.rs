@@ -23,6 +23,8 @@ use super::pace::Pace;
 use super::pack::Pack;
 use super::pipelines::{Pipelines, kept_here};
 use super::prepare;
+use super::pressure::Guard;
+use super::timers::Timers;
 use super::programs::Programs;
 use super::recorder::Renderer;
 use super::sampler_places;
@@ -158,6 +160,7 @@ pub unsafe fn install(base: usize, places: &Places) -> Result<(), String> {
         let f = files.clone();
         thread(format!("pc-loads-{i}"), Box::new(move || f.work_loads()))?;
     }
+    let squeezed = files.clone();
     // (The functions in place of its streaming name textures by handles, and write views of them without the device.)
     if !handles::answer(files, Writer::new(views, r.engine.views)) {
         return Err("PC renderer: it is there already".into());
@@ -182,6 +185,7 @@ pub unsafe fn install(base: usize, places: &Places) -> Result<(), String> {
     {
         let (r, lists) = (r.clone(), lists.clone());
         let mut tell = std::env::var("SUSPECT_NATIVE_PC_RENDER_LEARN").is_ok_and(|v| v.trim() == "0").then(|| device.clone());
+        let (mut guard, mut timers) = (Guard::from_env(), Timers::from_env());
         let turns = move || {
             let mut driver_last = None;
             for turn in 0u64.. {
@@ -195,6 +199,12 @@ pub unsafe fn install(base: usize, places: &Places) -> Result<(), String> {
                 }
                 // SAFETY: a draw has a pipeline in its list, or is through with it, within microseconds; or the title stands still for good.
                 unsafe { r.programs.turn(&|when| lists.through(when)) };
+                if let Some(guard) = &mut guard {
+                    guard.look(&squeezed);
+                }
+                if let Some(timers) = &mut timers {
+                    timers.look();
+                }
             }
         };
         thread("pc-pipelines".into(), Box::new(turns))?;

@@ -16,6 +16,7 @@ fn facts() -> Facts {
         build: "v2026.12.23.01",
         made: Made { output: [2560, 1440], upscaler: Some(("DLSS", [1704, 960])), hdr: true, reflex: 1, rays: true, reconstruction: State::Off },
         each: Some(Each { draws: 5312.0, late: 0.0, held }),
+        stages: None,
         reflex: Some(37.4),
         pipelines: 8421,
         card: Some([[gb(8.6), gb(11.0)], [gb(0.7), gb(15.6)]]),

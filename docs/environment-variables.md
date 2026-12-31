@@ -247,6 +247,7 @@ Set variables in PowerShell before running `Mars.exe`, for example `$env:SUSPECT
 | Variable | Values | Default | Description |
 |---|---|---|---|
 | `SUSPECT_NATIVE_VRAM_BUDGET_MB` | `<MB>` (at least 2048) | unset (the system's budget) | Darner's video memory limit: the card budget the layer plans with, as `--card-budget` (which goes first); F1 > Memory > Video memory limit keeps one. |
+| `SUSPECT_NATIVE_MEMORY_GUARD` | `<percent>` (`1` to `100`), `0` or `off` | `85` | For PCs with little memory: looks once a second at the RAM and the card's budget in use. At the line or above (either one), the textures of the files that nobody shows and the unused upload buffers are let go, at most every 30 seconds. Textures in use stay. Lines say `memory guard:`. |
 | `SUSPECT_NATIVE_SMALL_CARD_HEADROOM_MB` | `0` to `2048` | `512` | With no limit given, a card whose system budget is under 7,680 MB (an 8 GB card or smaller) is planned this much under it: DLSS, the driver and the swap chain take memory no planner counts. `0` turns it off. |
 | (none) | | | A start that names no console (`--console`, F1 > Picture > Console) or names `auto` or `default`, runs as a Series S on a card of up to 12 GB of its own memory, and as a Series X on a larger one. |
 | `SUSPECT_NATIVE_GPU_UPLOAD` | `0`, `1` | `1` by the F1 menu (ReBAR on) | F1 > Memory > ReBAR: card memory the CPU writes straight into (`GPU_UPLOAD` heaps or NVAPI CPU-visible memory). On by default since 2026-12-16; the start sets `0` when the row is off; `0` makes the layer use none, as on a PC without Resizable BAR. |
@@ -530,6 +531,7 @@ Each row is read from the code named in its description; most are for investigat
 | `SUSPECT_NATIVE_DUMP_DRAW_BYTES` | `<hash>[:<follow>...][,...]` (grammar in `crates/darner-gpu/src/capture.rs`) | unset (off) | Diagnostics builds only: for draws of the named shaders, dumps the bytes of the views a follow names; a malformed follow is left out with a warning. |
 | `SUSPECT_NATIVE_EMIT_DUMP` | folder | unset (off) | The offline translator (`darner translate --list`) writes every emitted shader into the folder as a file. |
 | `SUSPECT_NATIVE_EXPERIMENTAL_VIRTUAL_HUD` | `1` | unset (off) | The experimental virtual HUD, read once for the run. |
+| `SUSPECT_NATIVE_FRAME_TIMERS` | `0`, `1` | `1` | CPU time a frame of each stage, over all threads (recording draws, sending lists, waiting for the GPU, present, waiting for shaders, compiling): a log line every 5 seconds (`stages, ms a frame`) and lines under the CPU part of the stats panel (F3). `0` turns it off. |
 | `SUSPECT_NATIVE_GPU_UPLOAD_MB` | MiB | unset (no budget) | For testing: holds the card memory the CPU maps to a budget of that many MiB; requests over it are refused and counted. |
 | `SUSPECT_NATIVE_HEAP_CHECK` | `1` | unset (off) | Diagnostics builds only: checks what went up to the heap feed against title memory at each flip and at each list's submission. |
 | `SUSPECT_NATIVE_HOST_MAX_WAVE` | wave size (for example `32`) | unset (the real host's) | The offline translator translates as for a host whose waves have at most that many lanes. |

@@ -43,6 +43,7 @@ use super::slow;
 use super::space::{Space, Wants};
 use super::targets::Targets;
 use super::textures::{Shape, Tex, Textures};
+use super::timers;
 use super::work;
 use super::decode::BufferView;
 use super::views::{BLOCK, Blocks, Mapped, NULL, RawView, SYSTEM, TITLE, Views, WORDS, short_word};
@@ -1025,6 +1026,7 @@ impl Recorder {
     /// # Safety
     /// See [`Self::begin`].
     pub(crate) unsafe fn draw(&mut self, work: Work) {
+        let _timed = timers::recording();
         // SAFETY: the caller's, all the way down.
         unsafe {
             if !self.begin() {
@@ -1195,6 +1197,7 @@ impl Recorder {
     /// # Safety
     /// See [`Self::begin`].
     pub(crate) unsafe fn dispatch(&mut self, groups: [u32; 3], indirect: Option<u64>) {
+        let _timed = timers::recording();
         // SAFETY: the caller's, all the way down.
         unsafe {
             if self.skin.is_some() {
