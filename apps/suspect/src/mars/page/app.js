@@ -21,13 +21,13 @@ const why=r=>r.no||(r.x==='new'?'Planned for Mars. Not built yet.':r.own&&V.pc_c
 const ADDON={
  noexcuse:{name:'unofficial FSR 4',native:()=>card.maker==='AMD'&&card.fam==='RDNA 4',can:()=>card.maker==='AMD'&&/RDNA/.test(card.fam),
   lead:"Native FSR 4 frame generation isn't supported on your card.",no:'Unofficial FSR 4 needs a Radeon RX 6000 or newer.',
-  points:['NoExcuse-FG by versodv. It is not from AMD or Mars.','Yes downloads the official ZIP (11 MB) from github.com/versodv/noexcuse-fg and runs its setup, which also needs AMD\'s FSR 4.0.2 file.','Its licence allows personal use only. Single-player only.','Not tested in Mars: it may do nothing or crash the game. Choose FSR 3.1 to stop using it.']},
+  points:['NoExcuse-FG by versodv. It is not from AMD or Mars.','Makes 2x to 6x frames, by its maker\'s account.','Yes downloads the official ZIP (11 MB) from github.com/versodv/noexcuse-fg and runs its setup, which also needs AMD\'s FSR 4.0.2 file.','Its licence allows personal use only. Single-player only.','Not tested in Mars: it may do nothing or crash the game. Choose FSR 3.1 to stop using it.']},
  optiscaler:{name:'OptiScaler',native:()=>false,can:()=>card.fam!=='Polaris 20',
   lead:'XeSS needs OptiScaler, an unofficial add-on.',no:"OptiScaler isn't offered for this card.",
-  points:['OptiScaler is a free open-source add-on. It is not from Mars or Intel.','Yes downloads its official release (70 MB) from github.com/optiscaler/OptiScaler and puts it beside the game.','Single-player only.','Not tested in Mars: it may do nothing or crash the game. Choose FSR to stop using it.']}};
+  points:['OptiScaler is a free open-source add-on. It is not from Mars or Intel.','XeSS makes 3x and 4x only on Intel Arc cards. On other cards it stops at 2x.','Yes downloads its official release (70 MB) from github.com/optiscaler/OptiScaler and puts it beside the game.','Single-player only.','Not tested in Mars: it may do nothing or crash the game. Choose FSR to stop using it.']}};
 ADDON.nukems={name:'OptiScaler',get:'optiscaler',native:()=>ownFrames(),can:()=>card.fam!=='Polaris 20',
  lead:"Native DLSS frame generation isn't supported on your card.",no:'DLSS frame generation needs an NVIDIA RTX 40 or 50.',
- points:['OptiScaler turns a DLSS request into FSR 3 frames. It is a free open-source add-on, not from NVIDIA or Mars.',ADDON.optiscaler.points[1],'Single-player only.','Not tested in Mars: Mars may not offer DLSS to your card even with it, and then this does nothing.']};
+ points:['OptiScaler turns a DLSS request into FSR 3 frames. It is a free open-source add-on, not from NVIDIA or Mars.',ADDON.optiscaler.points[2],'Single-player only.','Not tested in Mars: Mars may not offer DLSS to your card even with it, and then this does nothing.']};
 HOST.addons??={};
 const getOf=n=>ADDON[n].get||n;
 /* The warning behind an orange star: drawn above everything, so no list cuts it off. */
@@ -48,8 +48,13 @@ const MODES=Object.values(S).filter(r=>r.mode),modes=()=>MODES.forEach(r=>V[r.k]
 let saved={...V},tab='Picture',at='picture_preset',page='',query='',savedCard={...card};
 const nv=()=>card.maker==='NVIDIA',shows=r=>{const need=r.x==='nv'||r.tag==='nv'?'NVIDIA':r.x==='amd'?'AMD':'';return!need||need===card.maker},away=r=>r.hide||r.on&&V[r.on]!=='On'||r.when&&V[r.when[0]]!==r.when[1];
 /* What each architecture can do: only Blackwell makes more than one extra frame, and only Ada and Blackwell use NVIDIA's own way of making them. */
-const ownFrames=()=>nv()&&/Blackwell|Ada/.test(card.fam),most=()=>card.fam==='Blackwell'?'6x':'2x';
-const choices=r=>r.k==='upscaler'?(nv()?r.c:r.c.filter(c=>c!=='DLSS')):r.k==='frame_generation'&&most()==='2x'?['Off','2x']:r.k==='dlss_fg_model'?[ownFrames()?'DLSS':'DLSS to FSR 3']:r.c;
+const ownFrames=()=>nv()&&/Blackwell|Ada/.test(card.fam),most=()=>{const by=V.frame_generator;
+ if(by==='DLSS')return card.fam==='Blackwell'?'6x':'2x';
+ if(by==='FSR')return V.fsr_fg_model==='FSR 4'&&card.maker==='AMD'&&/RDNA [23]/.test(card.fam)?'6x':'2x';
+ return card.maker==='Intel'?'4x':'2x'};
+/* A multiplier the newly chosen maker can't make goes back to 2x. */
+const fit=()=>{if(parseInt(V.frame_generation)>parseInt(most()))V.frame_generation='2x'};
+const choices=r=>r.k==='upscaler'?(nv()?r.c:r.c.filter(c=>c!=='DLSS')):r.k==='frame_generation'?r.c.slice(0,parseInt(most())):r.k==='dlss_fg_model'?[ownFrames()?'DLSS':'DLSS to FSR 3']:r.c;
 if(!/Blackwell|Ada/.test(MINE.fam))S.frame_generator.d='FSR';
 const num=x=>parseFloat(String(x).replace(/[^0-9.+-]/g,''))||0;
 /* The presets of the menu over the game (`f1/picture.rs`), without its light estimate, which the lighting page has */
@@ -61,7 +66,7 @@ const inPreset=new Set(Object.values(PRE).flatMap(Object.keys));
 function put(k,v){if(fetching&&locked(S[k],v))return;
  if(locked(S[k],v)){ask={k,o:v};if(page!=='settings'){go('settings');setTab(S[k].tab)}pickRow(k);list(true);$('#list .ask')?.scrollIntoView({block:'nearest'});return}
  if(ask?.k===k)ask=null;if(V[k]===v){list(true);return}const m=S[k].mode;if(m){V.graphics_mode=v==='On'?m:'native';modes();if(v==='On')tell('check',m)}V[k]=v;if(k==='picture_preset'&&PRE[v])Object.assign(V,PRE[v]);else if(inPreset.has(k))V.picture_preset='Custom';after()}
-function after(){list(true);info();dock();bar();if(page==='card')sets()}
+function after(){fit();list(true);info();dock();bar();if(page==='card')sets()}
 
 /* ---------- icons ---------- */
 const teeth=(()=>{let p='';for(let i=0;i<8;i++)for(const[a,r]of[[-15,7.4],[-9.5,10.7],[9.5,10.7],[15,7.4]]){const t=(i*45+a)*Math.PI/180;p+=(p?'L':'M')+(12+r*Math.sin(t)).toFixed(2)+' '+(12-r*Math.cos(t)).toFixed(2)}return p+'Z'})();
@@ -215,7 +220,7 @@ function saves(){const F=$('#found');F.innerHTML='';const box=(ok,n,t)=>{const d
   else b('Copy to Mars',' go',()=>{if(HOST.save){asked=f.id;saves()}else copy(f)})})}
 function copy(f){asked=-1;tell('copy',f.id);say('Copying')}
 /* ---------- what the launcher answers ---------- */
-window.MARS={added(n,e){fetching='';if(e){ask=null;after();say(e);return}HOST.addons[n]=true;const q=ask;ask=null;if(q)put(q.k,q.o);say(`${ADDON[n].name} is added. Press Save.`)},saved(e){if(e){[saved,savedCard]=before;after()}say(e?'Not saved. '+e:'Saved')},wiped(freed,left,e){wiping=false;HOST.cache=left;HOST.warm=null;list(true);if(left)tell('shaders');say(e||`Deleted ${size(freed)}. The next start makes new shaders.`)},
+window.MARS={added(n,e){fetching='';if(e){ask=null;after();say(e);return}HOST.addons[n]=true;const q=ask;ask=null;if(q)put(q.k,q.o);say(`${ADDON[n].name.replace(/^u/,'U')} is added. Press Save.`)},saved(e){if(e){[saved,savedCard]=before;after()}say(e?'Not saved. '+e:'Saved')},wiped(freed,left,e){wiping=false;HOST.cache=left;HOST.warm=null;list(true);if(left)tell('shaders');say(e||`Deleted ${size(freed)}. The next start makes new shaders.`)},
  card(why){HOST.lacks=why;dock()},shaders(b,w){HOST.cache=b;HOST.warm=w;if($('[data-k=shader_cache]'))list(true)},found(l){HOST.found=l;saves()},copied(id,e){const f=HOST.found.find(x=>x.id===id);if(f&&!e){f.done=true;HOST.save=true}saves();say(e||'Copied to Mars')},say,play(e,m){NAME[m]?refuse(m,e):say(e)},
  checked(m,e,all){HOST.modes=all;list(true);if(e&&V.graphics_mode===m)refuse(m,e)},got(m,e,all){getting='';HOST.modes=all;list(true);say(e||`${NAME[m]} is ready. Turn it on.`)}};
 function looking(){$('#found').innerHTML=`<div class="glass sv">${icon('folder')}<div><b>Looking for saves</b><span>Checking the folders other launchers use</span></div></div>`}
