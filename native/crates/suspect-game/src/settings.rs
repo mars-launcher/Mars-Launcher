@@ -320,6 +320,8 @@ pub enum Light {
     Ares,
     Bounce,
     Contact,
+    /// Auto quality: Ares goes a level down while frames are slower than so many a second; 0: not.
+    Auto,
 }
 
 impl Light {
@@ -330,7 +332,7 @@ impl Light {
             Light::RaysTriangles | Light::DistantShadows | Light::Water => "on",
             Light::RaysCompaction => "title",
             Light::Passes => "run",
-            Light::ShadowLift | Light::Neutral | Light::Reflections => "off",
+            Light::ShadowLift | Light::Neutral | Light::Reflections | Light::Auto => "off",
             Light::Estimate => "0.8",
             Light::Air | Light::Mirror => "1",
             Light::Ares => "balanced",
@@ -1203,6 +1205,16 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("balanced", 2.0), c("off", 0.0), c("performance", 1.0), c("quality", 3.0), c("mock", 4.0)],
         when: When::Now,
         env: Some("SUSPECT_NATIVE_ARES"),
+    },
+    Setting {
+        key: "auto_quality",
+        page: Page::Picture,
+        label: "Auto quality target",
+        about: "With Ares: while the game makes fewer frames a second than this, Ares goes a level down, and comes back when there is room. Off: Ares stays as chosen. Without ray tracing only.",
+        target: Target::Light(Light::Auto),
+        choices: &[c("off", 0.0), c("30", 30.0), c("40", 40.0), c("60", 60.0)],
+        when: When::Now,
+        env: Some("SUSPECT_NATIVE_AUTO_QUALITY"),
     },
     Setting {
         key: "ares_bounce",

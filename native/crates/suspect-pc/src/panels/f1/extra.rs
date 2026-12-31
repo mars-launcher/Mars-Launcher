@@ -573,6 +573,7 @@ pub(super) const STARTS: &[Start] = &[
     Start { key: "ares", store: Store::Menu, values: super::lighting::ARES, first: Some("SUSPECT_NATIVE_ARES") },
     Start { key: "ares_bounce", store: Store::Menu, values: super::lighting::ARES_BOUNCE, first: Some("SUSPECT_NATIVE_ARES_BOUNCE") },
     Start { key: "ares_contact", store: Store::Menu, values: super::lighting::ARES_CONTACT, first: Some("SUSPECT_NATIVE_ARES_CONTACT") },
+    Start { key: "auto_quality", store: Store::Menu, values: super::lighting::AUTO_QUALITY, first: Some("SUSPECT_NATIVE_AUTO_QUALITY") },
     Start { key: "light_estimate", store: Store::Menu, values: super::lighting::LIGHT_ESTIMATE, first: Some("SUSPECT_NATIVE_AMBIENT") },
     Start { key: "shadow_lift", store: Store::Menu, values: super::lighting::SHADOW_LIFT, first: Some("SUSPECT_NATIVE_SHADOW_LIFT") },
     Start { key: "neutral_probe", store: Store::Menu, values: super::lighting::NEUTRAL_PROBE, first: Some("SUSPECT_NATIVE_PROBE_NEUTRAL") },

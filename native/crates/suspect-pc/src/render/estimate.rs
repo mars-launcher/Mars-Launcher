@@ -16,6 +16,7 @@ use super::*;
 use crate::render::desc::Pipeline;
 use crate::render::decode::pc_format;
 use crate::render::ares::{self, Ares, Tier};
+use crate::render::governor;
 use crate::render::rays::own_buffer;
 use crate::render::rr;
 
@@ -94,6 +95,8 @@ struct Choices {
     ares: AtomicU32,
     bounce: AtomicU32,
     contact: AtomicU32,
+    /// [`governor`]: the frames a second wanted; 0: none.
+    auto: AtomicU32,
 }
 static CHOICES: Choices = Choices {
     share: AtomicU32::new(0.8f32.to_bits()),
@@ -104,6 +107,7 @@ static CHOICES: Choices = Choices {
     ares: AtomicU32::new(ARES.to_bits()),
     bounce: AtomicU32::new(1f32.to_bits()),
     contact: AtomicU32::new(1.5f32.to_bits()),
+    auto: AtomicU32::new(0),
 };
 /// The tier of [`ares`] nobody chose: balanced.
 const ARES: f32 = 2.0;
@@ -119,6 +123,7 @@ pub(crate) fn set(of: Light, value: Option<f64>) {
         Light::Ares => (&CHOICES.ares, ARES, 3.0),
         Light::Bounce => (&CHOICES.bounce, 1.0, 2.0),
         Light::Contact => (&CHOICES.contact, 1.5, 1.5),
+        Light::Auto => (&CHOICES.auto, 0.0, 240.0),
         _ => return,
     };
     let value = value.filter(|v| v.is_finite()).map_or(usual, |v| v as f32).clamp(0.0, most);
@@ -542,7 +547,8 @@ impl Recorder {
 
     /// [`ares`] writes the light of the picture in the place of [`Part::Raise`]. Whether it did: it wants the camera the engine's program has.
     unsafe fn light_near(&mut self, list: &ID3D12GraphicsCommandList7, pipe: Pipe, plan: &Plan, (depth, image): (&Seen, &Seen), size: [u32; 2], wanted: &Wanted) -> bool {
-        let wanted = wanted.ares();
+        let mut wanted = wanted.ares();
+        wanted.tier = governor::tier(wanted.tier, f32::from_bits(CHOICES.auto.load(Relaxed)));
         if wanted.tier == Tier::Off {
             return false;
         }

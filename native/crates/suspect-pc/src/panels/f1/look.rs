@@ -284,6 +284,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
                 "+ares",
                 "+ares_bounce",
                 "+ares_contact",
+                "+auto_quality",
                 "+light_estimate",
                 "+shadow_lift",
                 "exposure",
