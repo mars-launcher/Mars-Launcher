@@ -48,6 +48,7 @@ A PR that adds, moves or removes a crate, app, tool, top-level doc or `docs/` pa
 - `tools/agent-kit/`: an opt-in Claude Code plugin for the ROADMAP loop. Topics: agents, roadmap, contributor tooling.
 - `tools/audio-tests/`: audio tests that run away from Windows. Topics: audio, codecs, tests.
 - `tools/bench-kit/`: the bench kit, one repeatable camera flight on native or Classic. Topics: benchmark, A/B, benchmark save, routes.
+- `tools/build-rdna2.ps1`: opt-in tuned release build for an RX 6900 XT host (fat LTO, one codegen unit, target-cpu), default profile unchanged. Topics: build tuning, LTO, target-cpu.
 - `tools/descriptor_locks.rs`: descriptor lock benchmark. Topics: lock contention, descriptors.
 - `tools/frame-report/`: compares frame timing windows from a log. Topics: frame times, percentiles, compare runs.
 - `tools/measure/`: turns a measured scene run into a report. Topics: measurement, PresentMon, redacted report.
@@ -67,6 +68,7 @@ A PR that adds, moves or removes a crate, app, tool, top-level doc or `docs/` pa
 - `docs/controls.example.ini`: an example `controls.ini`. Topics: controls file.
 - `docs/launchers/`: optional Windows launcher scripts. Topics: launchers, shortcuts, batch files.
 - `docs/environment-variables.md`: commands and switches. Topics: `darner.exe` commands, `SUSPECT_NATIVE_*` switches, options.
+- `docs/measurements/rdna2.md`: RX 6900 XT (RDNA 2) A/B list of switches with status, expected effects and per-arm cache folders. Topics: RDNA 2, RX 6900 XT, A/B arms, Suspect Native 3.2.0 switches.
 - `docs/upstream-names.md`: older names that stay, and why. Topics: rebrand, compatibility.
 - `docs/troubleshooting-and-crashes.md`: troubleshooting. Topics: exit codes, crash addresses, logs, `crashes.log`, device removal.
 - `docs/faq.md`: common player questions. Topics: FAQ.
