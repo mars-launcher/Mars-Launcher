@@ -52,6 +52,8 @@ pub(crate) const SCOPED_SITES_PLAN: &str = include_str!("emit/sites/plan.rs");
 pub(crate) const SCOPED_PAIRS: &str = include_str!("emit/bitcode/pairs.rs");
 pub(crate) const SCOPED_INTERSECT: &str = include_str!("emit/intersect.rs");
 pub(crate) const SCOPED_PERM: &str = include_str!("emit/lower/perm.rs");
+/// The water reflections' ray check for the fallback searches (`SUSPECT_NATIVE_WATER_RAY_FIX`): keyed only in the programs it changes (`emit::water_ray_fix`).
+pub(crate) const SCOPED_WATER_RAY: &str = include_str!("emit/lower/water_ray.rs");
 pub(crate) const SCOPED_COUNTED: &str = include_str!("emit/counted.rs");
 /// F1's screen effects (`emit/postfx.rs`): keyed only in the programs they change
 /// (`emit::postfx_key`).
@@ -130,6 +132,7 @@ pub fn scoped_sources() -> &'static [&'static str] {
         SCOPED_PAIRS,
         SCOPED_INTERSECT,
         SCOPED_PERM,
+        SCOPED_WATER_RAY,
         SCOPED_COUNTED,
         SCOPED_POSTFX,
     ]
