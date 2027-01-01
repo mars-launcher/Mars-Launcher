@@ -366,6 +366,13 @@ fn in_turn() -> Result<Vec<(IDXGIAdapter1, DXGI_ADAPTER_DESC1)>, String> {
     Ok(all)
 }
 
+/// Which AMD card will draw and how much memory it has, before the device is made: what the 8 GB profile goes by (`small8.rs`).
+pub(super) fn kind_to_be() -> (Option<Radeon>, u64) {
+    let all = in_turn().unwrap_or_default();
+    let Some((_, said)) = all.first() else { return (None, 0) };
+    (Radeon::of(said.VendorId, said.DeviceId), said.DedicatedVideoMemory as u64)
+}
+
 /// The card that will draw, before it is made: its memory (0: nobody says), and its name with its driver's version.
 pub(super) fn the_first() -> (u64, String) {
     let all = in_turn().unwrap_or_default();

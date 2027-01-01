@@ -178,6 +178,15 @@ fn options(path: &Path, file: &file::File) -> Vec<Opt> {
             None => tracing::warn!("settings: {at}: {} is one of {}, not `{}`", e.key, file::values(o.def), e.value),
         }
     }
+    if let Some(profile) = crate::render::small8::active()
+        && profile.texture_detail > 0
+        && let Some(o) = opts.iter_mut().find(|o| o.def.key == "texture_detail")
+        && o.pick.is_none()
+        && o.env.is_none()
+        && let Some(Some(pick)) = choice(o.def, &format!("{} level down", profile.texture_detail))
+    {
+        o.pick = Some(pick);
+    }
     opts
 }
 

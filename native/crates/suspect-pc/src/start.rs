@@ -190,6 +190,8 @@ fn set_up() -> Result<Option<usize>, String> {
     mods::load_mods();
     let image = suspect_loader::own_program(own.info, at.game.join(title::PROGRAM)).map_err(said)?;
     let base = image.base();
+    // (Before the settings, so that the 8 GB profile's texture detail is the default in the engine's first settings.)
+    render::small8::begins();
     settings::load(at.data.join("settings.ini"));
     // (Before the rows, the card and the memory, which all ask for it.)
     settings::trouble().into_iter().for_each(starts::tell);
