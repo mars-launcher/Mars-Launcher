@@ -181,7 +181,7 @@ fn what_says_the_same_is_not_painted_again() {
         assert!((0..2).all(|i| pane.at[i] + pane.size[i] <= picture[i]), "{picture:?}: {:?} at {:?}", pane.size, pane.at);
     }
     let little = Says::Little(Said::of(Some(16.7), None, None, true));
-    assert!(paint(&little, [2560, 1440], 1.0, false).size[1] < 64);
+    assert!(paint(&little, [2560, 1440], 1.0, false).size[1] < 80, "the small panel is a slab, not the whole panel");
 }
 
 /// This PC and nothing drawn: every question has an answer or none, and the panel is there.

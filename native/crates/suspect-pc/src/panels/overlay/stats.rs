@@ -2,9 +2,11 @@
 //! border of ember orange, the small M and the engine's name on top, then names on the left and numbers on the right with thin lines between the
 //! parts, how long the last frames took as a line, the graphs, and bars split into what they are made of, the largest first, each part named
 //! on a line of its own below.
+use super::super::f1::overlay::dfont;
 use super::super::page::Colour;
 use super::super::words::say;
 use super::draw::{COVERS, Face, ROUND, Sheet, border, layout_scale, s, shadow, text_px, theme};
+use crate::panels::theme as look;
 
 pub(super) const GRAPHS: usize = 4;
 /// Samples across a graph, the newest on the right.
@@ -14,6 +16,8 @@ pub(super) const FRAMES: usize = 200;
 const GRAPH_NAMES: [&str; GRAPHS] = ["FPS/60", "CPU", "RAM", "VRAM"];
 /// What stands on top of it.
 const TITLE: &str = "MARS";
+/// What draws it, at the far end of its head.
+const TAG: &str = "NATIVE";
 const WIDTH: u32 = 272;
 /// The short name of the small parts together.
 pub(super) const OTHER: &str = "OTH";
@@ -204,13 +208,15 @@ pub(super) fn paint(of: &Stats, pct: u32, see: f32) -> Result<([u32; 2], Vec<u32
     let bars = of.rows.iter().chain(&of.below).filter_map(|row| if let Row::Bar { name, .. } = row { Some(*name) } else { None });
     let longest = GRAPH_NAMES.into_iter().chain(bars).map(|name| c.width(&say(name), Face::plain(text_px(9, pct)))).max().unwrap_or(0);
     m.name = m.name.max(longest.max(0) as u32 + s(7, layout_scale(pct)));
-    // The head: the signature, and the engine's name in small capitals.
+    // The head: the signature, the engine's name in small capitals, what draws it at the far end, and under them a line of ember.
     let sign = s(14, layout_scale(pct)) as f32;
     let signed = c.signature([x0 as f32, (m.head as f32 - sign) / 2.0], sign);
     let title = Face::title(text_px(10, pct));
-    c.text([x0 as i32 + signed.ceil() as i32 + s(8, layout_scale(pct)) as i32, (m.head / 2) as i32 + title.middle()], TITLE, title, theme::TEXT_SECOND, false);
+    let at = (m.head / 2) as i32 + title.middle();
+    c.text([x0 as i32 + signed.ceil() as i32 + s(8, layout_scale(pct)) as i32, at], TITLE, title, theme::TEXT_SECOND, false);
+    c.text([x1 as i32, at], TAG, title, theme::TEXT_THIRD, true);
     if size[1] > m.top + m.bottom {
-        c.line(x0, x1, m.head - 1);
+        c.fill([x0, m.head - 1], [x1, m.head], look::rgb(dfont::mix(look::SEPARATOR, look::ACCENT, 0.55)));
     }
     let mut y = m.top;
     for row in &of.rows {

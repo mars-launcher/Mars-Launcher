@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use windows::core::{BOOL, HRESULT, HSTRING, IUnknown, IUnknown_Vtbl, Interface, PCWSTR, PWSTR, implement, interface};
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Dwm::{DWMWA_CAPTION_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+use windows::Win32::Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{CreateSolidBrush, GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint, UpdateWindow};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW};
@@ -369,7 +369,8 @@ pub(super) fn open(title: &str, page: &Path, kept: &Path, hear: fn(&str)) -> Res
         let begin: Begin = std::mem::transmute(begin);
 
         let own: HINSTANCE = GetModuleHandleW(None)?.into();
-        let night = COLORREF(0x0010_0A0B);
+        let night = COLORREF(0x000B_090B);
+        let edge = COLORREF(0x0028_2628);
         let name = windows::core::w!("Mars");
         let class = WNDCLASSEXW {
             cbSize: size_of::<WNDCLASSEXW>() as u32,
@@ -378,7 +379,7 @@ pub(super) fn open(title: &str, page: &Path, kept: &Path, hear: fn(&str)) -> Res
             // (The program's first icon.)
             hIcon: LoadIconW(Some(own), PCWSTR(1 as *const u16)).unwrap_or_default(),
             hCursor: LoadCursorW(None, IDC_ARROW)?,
-            hbrBackground: CreateSolidBrush(night),
+            hbrBackground: CreateSolidBrush(COLORREF(0x0008_0607)),
             lpszClassName: name,
             ..Default::default()
         };
@@ -391,10 +392,13 @@ pub(super) fn open(title: &str, page: &Path, kept: &Path, hear: fn(&str)) -> Res
         let (wide, high) = ((1280 * dpi / 96).min(room.right - room.left), (860 * dpi / 96).min(room.bottom - room.top));
         let (left, top) = ((room.left + room.right - wide) / 2, (room.top + room.bottom - high) / 2);
         let window = CreateWindowExW(WINDOW_EX_STYLE(0), name, &HSTRING::from(title), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, left, top, wide, high, None, None, Some(own), None)?;
-        for (what, value) in [(DWMWA_USE_IMMERSIVE_DARK_MODE, 1u32), (DWMWA_CAPTION_COLOR, night.0)] {
+        for (what, value) in [(DWMWA_USE_IMMERSIVE_DARK_MODE, 1u32), (DWMWA_CAPTION_COLOR, night.0), (DWMWA_BORDER_COLOR, edge.0)] {
             // (An older Windows has its usual bar.)
             let _ = DwmSetWindowAttribute(window, what, (&raw const value).cast(), 4);
         }
+        // (Windows 11 rounds the corners; an older Windows squares them.)
+        let round = DWMWCP_ROUND.0 as u32;
+        let _ = DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, (&raw const round).cast(), 4);
         STATE.set(Some(State { window, address, hear, controller: None, view: None, failed: None }));
         let _ = ShowWindow(window, SW_SHOWNORMAL);
         let _ = UpdateWindow(window);

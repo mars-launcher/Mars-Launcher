@@ -94,8 +94,8 @@ pub(super) fn page(f: &Figures, also: &Also) -> Page {
     let y = p.more(1.4);
     let rate = f.frame.filter(|&ms| ms > 0.0).map_or("- FPS".into(), |ms| format!("{:.0} FPS   {ms:.1} ms", 1000.0 / ms));
     p.shape([MARGIN, y], [1.26, 1.38], Shape::Signature);
-    p.words([MARGIN + 2.0, y], [INSIDE - 2.0, 1.4], say("What limits the frames"), How::of(TEXT).em(1.05).bold());
-    p.words([MARGIN, y], [INSIDE, 1.4], rate, How::of(QUIET).at(Side::Right));
+    p.words([MARGIN + 2.0, y], [INSIDE - 2.0, 1.4], say("What limits the frames").to_uppercase(), How::of(QUIET).em(0.88).bold().apart());
+    p.words([MARGIN, y], [INSIDE, 1.4], rate, How::of(ACCENT).em(1.05).bold().at(Side::Right));
     // A thin line with room above and below it: under the head, and between two causes.
     let line = |p: &mut Page| {
         p.more(0.7);
