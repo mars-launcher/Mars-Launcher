@@ -309,12 +309,15 @@ impl Module {
     }
 
     /// Whether all the program does to the world is to write its outputs: no discard, store, atomic or barrier.
-    pub(crate) fn lean_writes_outputs_alone(&self) -> bool {
+    pub(crate) fn lean_writes_outputs_alone(&self, stops: bool) -> bool {
         let (effects, reached) = (self.lean_effects(), self.lean_reached());
         (0..self.blocks.len()).filter(|&b| reached[b]).flat_map(|b| &self.blocks[b].body).all(|&i| match &self.insts[i as usize].op {
             Op::Store(..) | Op::AtomicRmw(..) | Op::CmpXchg(..) => false,
             Op::Call(f, _) => {
-                self.lean_class(&effects, i) != Effect::Writes || self.funcs[*f as usize].name.starts_with("dx.op.storeOutput")
+                self.lean_class(&effects, i) != Effect::Writes || {
+                    let name = &self.funcs[*f as usize].name;
+                    name.starts_with("dx.op.storeOutput") || (stops && name.starts_with("dx.op.discard"))
+                }
             }
             _ => true,
         })

@@ -303,6 +303,8 @@ pub(crate) struct Module {
     /// `SUSPECT_NATIVE_FAST_FP` ([`fastfp`]): LLVM `fast` on the f32 binary operations outside
     /// [`Self::strict_fp_insts`] when written.
     fast_fp: bool,
+    /// Of `fast` only what holds with NaNs and infinities too ([`Self::set_fast_fp_all_numbers`]).
+    fast_fp_all: bool,
     /// Output signature ids whose backward cone stays strict ([`fastfp`]).
     strict_outputs: Vec<u32>,
     /// The guarded legacy products ([`Self::note_product`]) and what the program's float class
@@ -1324,7 +1326,8 @@ impl Module {
                     Op::Bin(op, a, b) if strict.as_ref().is_some_and(|s| self.fast_bin(i, s)) => {
                         // `fast` (LLVM 3.7: unsafe algebra, no NaNs, no infinities, no signed
                         // zeros, reciprocals): `SUSPECT_NATIVE_FAST_FP` alone.
-                        w.record(2, &[rel(*a), rel(*b), *op as u64, 0x1f]);
+                        let flags = if self.fast_fp_all { 0x18 } else { 0x1f };
+                        w.record(2, &[rel(*a), rel(*b), *op as u64, flags]);
                     }
                     Op::Bin(op, a, b) => w.record(2, &[rel(*a), rel(*b), *op as u64]),
                     Op::Cast(op, v) => w.record(3, &[rel(*v), u64::from(inst.ty.0), *op as u64]),

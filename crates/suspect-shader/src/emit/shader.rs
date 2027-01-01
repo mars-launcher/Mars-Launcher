@@ -410,6 +410,9 @@ pub(crate) struct Shader {
     pub flags: u64,
     /// Every UAV heap handle is rasterizer ordered (`by_hash::ORDERED_VIEWS`).
     pub ordered_views: bool,
+    /// Whether the program kills a lane at a point other than a loop's limit (`discard`), where what is
+    /// left of the program is not the whole of what it writes (`super::lean`).
+    pub kills: bool,
     /// Every view the program writes is coherent for the whole card ([`super::set_radeon`]).
     pub coherent_views: bool,
     /// A compute shader with this thread-group size.
@@ -507,6 +510,7 @@ impl Shader {
             table_samplers: Vec::new(),
             flags: 0,
             ordered_views: false,
+            kills: false,
             coherent_views: false,
             threads: None,
             wave_size: None,
@@ -885,7 +889,7 @@ impl Shader {
     ) -> V {
         // (Asked before the index is one for all lanes: `set_radeon`.)
         let nonuniform = nonuniform
-            || !matches!(index, V::Const(_)) && super::radeon() == Some(super::Radeon::Rdna2) && super::by_hash::current_hash() == DECALS_CUT;
+            || !matches!(index, V::Const(_)) && super::radeon().is_some_and(super::Radeon::is_rdna2) && super::by_hash::current_hash() == DECALS_CUT;
         // a view index past the host heap (`set_view_heap_limit`) reads its null slot instead
         let limit = VIEW_LIMIT.load(std::sync::atomic::Ordering::Relaxed);
         // (as `dx.op.binary` UMin: a compare and select emitted here made the bitcode invalid)
@@ -978,6 +982,7 @@ impl Shader {
         let zero = self.m.i32(0);
         let kill = self.m.cmp(block, pred::EQ, keep, zero);
         self.op(block, "discard", Attr::NoUnwind, self.t.void, 82, &[kill]);
+        self.kills = true;
     }
 
     /// A mesh program of up to 128 threads and triangles as one of 32 threads, for a host of 32-lane waves, where it can be
@@ -1018,6 +1023,7 @@ impl Shader {
         // position, depth, clip and cull outputs' cones kept strict (`bitcode::fastfp`).
         if super::fast_fp() {
             self.m.set_fast_fp(true);
+            self.m.set_fast_fp_all_numbers(super::radeon_tries(super::TRY_NUMBERS));
             let strict = self
                 .outputs
                 .iter()
@@ -1051,11 +1057,12 @@ impl Shader {
                 self.fold_mesh();
             }
             // Nothing but its colours comes of the program, so the tests before it leave what tests after it would: said to the host for
-            // every such program of the pack, as the ready pack does. (Coverage, depth, the two bounded depths, stencil.)
+            // every such program of the pack, as the ready pack does. (Coverage, depth, the two bounded depths, stencil.) A lane stopped at the
+            // loops' limit still leaves no colour then, and what it leaves in the depth is of no account.
             if super::lean()
                 && self.pixel
                 && !self.outputs.iter().any(|o| matches!(o.kind, 14 | 17 | 18 | 19 | 20))
-                && self.m.lean_writes_outputs_alone()
+                && self.m.lean_writes_outputs_alone(!self.kills)
             {
                 self.flags |= flags::EARLY_DEPTH;
             }

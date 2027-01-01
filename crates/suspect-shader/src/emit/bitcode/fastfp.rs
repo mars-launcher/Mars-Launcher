@@ -34,6 +34,12 @@ impl Module {
         self.fast_fp = on;
     }
 
+    /// [`Self::set_fast_fp`] without what a NaN or an infinity breaks: AMD's compiler drops the tests for them otherwise, and shadows had
+    /// black patches on RX 6000 and 7000 cards (vodka-rdna).
+    pub fn set_fast_fp_all_numbers(&mut self, on: bool) {
+        self.fast_fp_all = on;
+    }
+
     /// The output signature ids whose backward cone stays strict ([`strict_kind`]).
     pub fn set_strict_outputs(&mut self, ids: Vec<u32>) {
         self.strict_outputs = ids;

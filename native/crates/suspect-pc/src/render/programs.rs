@@ -96,6 +96,10 @@ impl Program {
         format!("blended {colour:?} {alpha:?}, mask {:#x}", b.RenderTargetWriteMask)
     }
 
+    pub(super) fn mesh(&self) -> Option<u64> {
+        self.of.mesh
+    }
+
     /// Its programs' hashes, for people.
     pub(crate) fn names(&self) -> String {
         let of = &self.of;

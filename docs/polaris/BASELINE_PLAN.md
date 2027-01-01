@@ -1,49 +1,118 @@
-# Polaris: baseline
+# Baseline: build, tests, probes, and the Polaris pass/fail
 
-Where the code stands for AMD's RX 400 and 500 cards (Polaris, GCN 4), and how to check it. Nothing here was run on such a card.
+Where the code stands for AMD's cards in this fork: how to build and check it, the exact commands, probes and log lines, and what a first session on an RX 400 or 500 (Polaris) card has to show. **Nothing here was run on a Polaris card, and this workstream did not start the launcher or the game on the RX 6900 XT either.** What was run on the development PC is in "What was run" below; the RDNA 2 A/B list is `docs/measurements/rdna2.md`.
 
-**The game does not start on them.** They have no mesh shaders, and Mars cannot yet draw without them.
+## Inventory
+
+- Root workspace (`Cargo.toml`): launcher `apps/suspect` (package `suspect-native`, program `Mars.exe`), translator `crates/suspect-shader`, pack maker `crates/suspect-pack` (binary `make-pack`), host D3D12 layer `crates/suspect-gpu`, plus `suspect-archive`, `suspect-core`, `suspect-formats`, `suspect-game`, `suspect-loader`, `suspect-hle`, `suspect-mp`, `suspect-pe`, `suspect-pipeline`, `suspect-coop`, `suspect-tracy`. Tools in `tools/` (bench kit: `tools/bench-kit/`, tuned build: `tools/build-rdna2.ps1`).
+- Native workspace (`native/Cargo.toml`): the game's program `native/crates/suspect-pc` (renderer in `native/crates/suspect-pc/src/render/`, shaders in `native/crates/suspect-pc/shaders/`), plus `suspect-coop`, `suspect-mp`, `suspect-input`, `suspect-sound`, `suspect-core`, `suspect-deflate`, `suspect-formats`, `suspect-game`, `suspect-loader`, `suspect-pe`.
+- Docs: `docs/polaris/{BASELINE_PLAN,MEASUREMENT_PLAN,FINAL_FINDINGS,HANDOFF}.md`, `docs/measurements/rdna2.md`, `MAP.md` at the root, `docs/environment-variables.md` (switch rows, checked by `crates/suspect-core/tests/switch_registry.rs`), `docs/benchmarks/`, `docs/superpowers/`. `MAP.md` is checked by `crates/suspect-core/tests/repo_map.rs`.
 
 ## Commands
 
+Environment on the development PC (caches on E:, C: is small). One job and BelowNormal priority: the PC has blue-screened during builds; commit first.
+
 ```powershell
-cargo test --workspace
+$env:CARGO_HOME = "E:\Suspect-Fork\cargo-home"
+$env:CARGO_TARGET_DIR = "E:\Suspect-Fork\test-fast\launcher"
+$env:CARGO_BUILD_JOBS = "1"
+$env:CARGO_PROFILE_RELEASE_INCREMENTAL = "true"
+$env:CARGO_PROFILE_RELEASE_LTO = "off"
+$env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "256"
+$env:CARGO_PROFILE_RELEASE_DEBUG = "0"
 ```
+
+Root workspace tests:
+
+```powershell
+cargo test --release --offline --workspace
+# one crate: cargo test --release --offline -p suspect-shader --lib
+```
+
+Launcher build:
 
 ```powershell
 cargo build --release -p suspect-native
 ```
 
+Native workspace tests (separate workspace; flags from `E:\Suspect-Fork\tmp\gametest.ps1`):
+
+```powershell
+$env:CARGO_TARGET_DIR = "E:\Suspect-Fork\test-fast"
+cargo test --release --locked --offline -j 1 --manifest-path native/Cargo.toml -p suspect-pc --features suspect-pc/bench-remote --lib --config profile.release.package.suspect-pc.opt-level=1
+```
+
+Opt-in tuned builds (not the default profile; Cargo.toml unchanged): `tools/build-rdna2.ps1` sets fat LTO, one codegen unit, `-C target-cpu=znver3` (or `x86-64-v3`, or `""`), one job for that invocation only; `-Workspace native` builds `native/Cargo.toml -p suspect-pc` instead of the launcher.
+
+## Running and probing
+
 ```powershell
 .\Mars.exe run "<path to game_scarlett_master.exe>" --console series-s
 ```
 
-- Vulkan mode: the launcher's compatibility setting, or `graphics_mode=vulkan` in `mars.ini`.
-- The native renderer's tests are a second workspace: `cargo test --release --manifest-path native/Cargo.toml -p suspect-pc --features suspect-pc/bench-remote --lib`.
-- Benchmark kit: `tools/bench-kit/README.md`.
+- Vulkan mode: `graphics_mode=vulkan` in `mars.ini`, or the launcher's Picture/Compatibility setting. Needs vkd3d-proton 3.2 and dxvk 3.2.1 (`apps/suspect/src/native/compat/get.rs:25`); `compat::prepare` puts them beside `native\suspect-native.exe` and `restore` takes them away.
+- WARP: `graphics_mode=warp` in `mars.ini`; the launcher sets `SUSPECT_NATIVE_ADAPTER=warp` for the game's program (read by the native renderer alone). For the probe use mode `warp`.
+- Hidden probes of the launcher (not for players; `apps/suspect/src/native.rs:463`):
+  - `.\Mars.exe native-card <native|vulkan|warp> "<folder of Mars.exe>\native"` prints `card: <name>, driver <version>[, without Resizable BAR], programs for <card word>` or `no card: <name> lacks ...`. The card word is the pack word (`nvidia-32`, `amd-64-rdna2`, `amd-64-rdna2-going-on-try1`, `amd-64-rdna2-lean`...).
+  - `.\Mars.exe native-vulkan` prints what the Vulkan mode's loader sees; `VK_EXT_mesh_shader` is required there (`apps/suspect/src/native/compat/vulkan.rs:16`).
+  - others: `native-make`, `native-raw`, `native-prepare`, `native-later`.
+- Do not start `Mars.exe` or the game unless asked.
 
-## What exists and what is missing
+## Environment for an A/B arm
 
-| Piece | Where | State |
+Set variables in the PowerShell session, then start `Mars.exe` from that session; the launcher passes its environment to the game's program (`native\suspect-native.exe`). `mars.ini` and `menu_style.ini` are the launcher's settings and do not forward `SUSPECT_NATIVE_*` switches.
+
+```powershell
+$env:SUSPECT_NATIVE_CACHE_DIR = "D:\mars-ab\<arm>"
+$env:SUSPECT_NATIVE_LEAN = "1"
+.\Mars.exe run "<game_scarlett_master.exe>" --console series-s
+Remove-Item Env:SUSPECT_NATIVE_LEAN
+```
+
+- Use a separate `SUSPECT_NATIVE_CACHE_DIR` per arm. Switches that change the shader pack or a translation (`SUSPECT_NATIVE_LEAN`, `SUSPECT_NATIVE_KILLS_GO_ON`, `SUSPECT_NATIVE_AMD_FIXES`, `SUSPECT_NATIVE_RADEON_TRY`) make the pack or the shader cache again on the next start; count the first start's time to reach the world as part of that run only.
+- Full RX 6900 XT arm list, expected effects and status: `docs/measurements/rdna2.md`.
+
+## Logs and fields
+
+- Play log: `logs\darner-play-<date>-<time>-<pid>.log` beside `Mars.exe` (`docs/troubleshooting-and-crashes.md`); the native program's own log: `<folder of Mars.exe>\native\logs\native.log` (`apps/suspect/src/native.rs:47`).
+- Card: `PC renderer: the card: <name>, <MiB>, driver <version>; <Can fields>` and `PC renderer: one of AMD's cards (<kind>, <device id>): made for with the care its driver wants`; the probe prints the pack word after `programs for `.
+- Waves: `host device: wave lanes min=<n> max=<n>` (`crates/suspect-gpu/src/host.rs:3385`); on Polaris min=64 max=64 is expected.
+- Refusals: `host pipeline: refused` (with error and shaders) and `host pipeline: none for this pipeline, <reason>`; a mesh pipeline on a host without mesh shaders is refused with `the host GPU has no mesh shaders (or no shader model 6.6)` (`crates/suspect-gpu/src/pipeline/host.rs:847`).
+- Translations: `shader: <count> of the title's <n> compute programs without a DXIL part did not translate` (`crates/suspect-gpu/src/pipeline/known.rs`).
+- Cache guard (Polaris): `native         AMD DxcCache: <held> MB, <removed> MB removed (limit <n> MB)` and the same for `VkCache` (`apps/suspect/src/native/driver_cache.rs:94`).
+- Graphics mode: `native         <mode> mode: <libraries> beside the game's program` (`apps/suspect/src/native/compat.rs`).
+- RDNA 2 switches: `PC renderer: SUSPECT_NATIVE_RADEON_SPARE: <words>` (`native/crates/suspect-pc/src/render/spared.rs`); `FSR: values that are no light and no movement are <...> (SUSPECT_NATIVE_FSR_CLEAN)` and `FSR: in <n> pictures of the engine's ...` (`native/crates/suspect-pc/src/render/fsr_clean.rs`).
+
+## Bench kit
+
+`tools/bench-kit/README.md`: one repeatable camera flight (route `cam-city60`, about 65 s). Copy the kit outside the repository; build the native program with the `bench-remote` feature; run `preload.ps1`, then `bench.ps1 -Restart -NoPanel -Engine native`. Write down for each run: frame rate drawn and shown, frame time, 1% low, GPU time, preparing thread's time, RAM (working set and commit), video memory (dedicated and shared), shader cache sizes, time to reach the world, crashes; and look at the picture (black blocks, flickering surfaces, missing objects, blue dots, thin tree lines).
+
+## What was run (development PC, RX 6900 XT host)
+
+Tests were built in release mode, one job, BelowNormal priority, `--offline`. `cargo test --workspace` was not run as a whole: crate by crate only. Results are in `FINAL_FINDINGS.md` ("Tests"); the RDNA 2 workstream ran `suspect-shader`, `suspect-pack`, `suspect-gpu` (manifest), `suspect-core` (`repo_map`, `switch_registry`) and the native renderer's checks on the rebased branch.
+
+## Verified code baseline (this branch, on `main` @ `8495a65`; line numbers of the current tree)
+
+| What | Where (file:line) | State |
 |---|---|---|
-| Card is recognised as Polaris | `native/crates/suspect-pc/src/render/card.rs:58`, `crates/suspect-pack/src/lib.rs:61` | exists |
-| Refusal names what is missing | `card.rs:105` (`Can::lacks`), `card.rs:478` | exists |
-| Second gate: shader capabilities | `crates/suspect-gpu/src/host.rs:2856` (`require_shader_caps`) | unchanged: refuses without barycentrics or mesh shaders |
-| Third gate: enhanced barriers | `crates/suspect-gpu/src/host.rs:3692` | unchanged: no legacy barrier path |
-| Mesh pipelines refused | `crates/suspect-gpu/src/pipeline/host.rs:847` | unchanged |
-| Mesh draws recorded | `native/crates/suspect-pc/src/render/recorder.rs:1094` | unchanged |
-| Mesh shader translation | `crates/suspect-shader/src/emit/lower.rs:7222` (`mesh_prologue`) | unchanged: no compute form |
-| Wave size on a 64-lane-only card | `crates/suspect-shader/src/emit/lower.rs:3315` | unchanged: no re-emission for 64 lanes |
-| Wave lanes logged | `crates/suspect-gpu/src/host.rs:3385` | exists (not passed to the translator) |
-| Vulkan mode requires mesh shaders | `apps/suspect/src/native/compat/vulkan.rs:16` | unchanged, on purpose while there is no emulation |
-| Vulkan mode settings for Polaris | `apps/suspect/src/native/compat.rs:106` | exists |
-| AMD shader cache guard | `apps/suspect/src/native/driver_cache.rs` | exists |
-
-## Log lines to look for
-
-- `PC renderer: the card: <name>, ...` with what the card can do.
-- `host device: wave lanes min=64 max=64` on Polaris (expected, not seen).
-- `native         AMD DxcCache: <held> MB, <removed> MB removed (limit <n> MB)` from the launcher.
+| Card recognised as RDNA 2 / Polaris | `native/crates/suspect-pc/src/render/card.rs` (`Radeon::of`, `radeon`, `is_intel`); `crates/suspect-pack/src/lib.rs` (`is_rdna2`, `is_polaris`) | exists |
+| Card capabilities and refusal | `native/crates/suspect-pc/src/render/card.rs` (`Can`, `Can::of`, `Can::lacks`); test `a_card_is_not_enough_is_told_all_it_lacks` | exists |
+| Pack card word and switches | `crates/suspect-pack/src/lib.rs` (`Card`, `set_card`, `anew`, `tries`, `exact`, `EXACT`) | exists; this branch adds `going_on`, `tries`, `tries()`, `exact()`/`EXACT` and `lean`/`going_on` in the word |
+| Second gate: shader capabilities | `crates/suspect-gpu/src/host.rs` (`require_shader_caps`) | unchanged: refuses without barycentrics or mesh shaders |
+| Wave lanes logged and passed | `crates/suspect-gpu/src/host.rs` (`host device: wave lanes`, `set_host_max_wave`) | exists |
+| Enhanced barriers gate | `crates/suspect-gpu/src/host.rs` (`enhanced_barriers`) | unchanged: no legacy barrier path |
+| Mesh pipelines refused | `crates/suspect-gpu/src/pipeline/host.rs` (`the host GPU has no mesh shaders`) | unchanged |
+| Mesh draws recorded | `native/crates/suspect-pc/src/render/recorder.rs` (`DispatchMesh`); `native/crates/suspect-pc/src/render/pipelines.rs` (`DispatchMesh` in tests) | unchanged |
+| Glass program left out on some Radeons | `native/crates/suspect-pc/src/render/pipelines.rs` (`left_out`, `is_left_out`) | exists; this branch adds `spared::left_out` there |
+| Mesh shader translation | `crates/suspect-shader/src/emit/lower.rs` (`mesh_prologue`) | unchanged: no compute form |
+| Wave size on a 64-lane-only card | `crates/suspect-shader/src/emit/lower.rs` (`WaveSize(64)` and 32-lane halves); `native/crates/suspect-pc/src/render/indirect_cost.rs` (`WaveSize(32)`) | unchanged |
+| Vulkan mode settings | `apps/suspect/src/native/compat.rs` (`Mode`, `Chosen`, `environment`, `for_polaris`, `prepare`, `restore`); `compat/vulkan.rs` (`EXTENSIONS` with `VK_EXT_mesh_shader`, `judge`, `ask`); `compat/get.rs` (`VULKAN`: vkd3d-proton 3.2, dxvk 3.2.1; `WARP`) | exists |
+| AMD shader cache guard | `apps/suspect/src/native/driver_cache.rs` (`before_start`, `prune`, log line) | exists |
+| Shader cache key | `crates/suspect-gpu/src/shader_cache.rs` (`build`) | exists; this branch adds `emit::lean()` |
+| Pipeline manifest translation identity | `crates/suspect-gpu/src/pipeline/manifest.rs` (`translation_settings`, `translation_settings_for`) | exists; this branch adds `lean` |
+| Launcher helper probes and native log | `apps/suspect/src/native.rs` (`helper`, `LOG_BESIDE`) | exists |
+| AMD trial switches (Suspect Native 3.2.0 port) | `crates/suspect-shader/src/emit/mod.rs` (`Radeon::Rdna2GoingOn`, `TRY_EXITS`..`TRY_BALLOTS`, `set_radeon_tries`, `with_exact_floats`), `emit/lower.rs` (`guard_exits`, `fold_guard`), `emit/bitcode/opt.rs` (`look_at_both_ballot_words`), `emit/shader.rs` (`kills`), `emit/bitcode.rs` (`fast_fp_all`), `emit/bitcode/fastfp.rs` (`set_fast_fp_all_numbers`), `emit/bitcode/opt/lean/forms.rs` (`lean_writes_outputs_alone(stops)`) | new; unit-tested |
+| Native renderer additions | `native/crates/suspect-pc/src/render/spared.rs` (new); `render/fsr_clean.rs`, `render/fsr_clean_tests.rs`, `shaders/fsr_clean.hlsl`, `shaders/fsr_clean.dxil` (new); `render/estimate.rs` (`by_number`, `looks_by_number`); `render/dlss.rs` (`frame`, `fsr::clean::record`/`home`); `render/hooks.rs` (`dlss::frame()`); `render/programs.rs` (`mesh()`); `render/pipelines.rs` (`spared::left_out`); `render/created.rs` (`spared::seen_to`); `render/recorder.rs` (`spared::before_the_draw`); `render/card.rs` (`is_intel`) | new/ported; status in `docs/polaris/FINAL_FINDINGS.md` |
 
 ## Pass and fail for the first session on a Polaris card
 

@@ -16,21 +16,37 @@ Keep a change only if it is faster or smaller in all three runs and the picture 
 
 ## Arms on the RX 6900 XT
 
+Full list with what each does and its status: `docs/measurements/rdna2.md`. One change per run, one cache folder per arm, three runs each.
+
 | # | Setting | What it tries | State |
 |---|---|---|---|
 | 0 | none | baseline | needs hardware |
-| 1 | `SUSPECT_NATIVE_LEAN=1` | trimmed shaders, as NVIDIA cards get | implemented, untested |
-| 2 | `SUSPECT_NATIVE_CLASS_CONE=1` | a trial switch of the translator | exists, not measured here |
-| 3 | `SUSPECT_NATIVE_SHADER_OPT=255` | adds loop-invariant code motion | exists, not measured here |
-| 4 | `SUSPECT_NATIVE_ROOT_CONSTANTS=1` | measured faster on one NVIDIA card only | exists, not measured here |
-| 5 | `SUSPECT_NATIVE_MENU_RT=off` | no ray tracing in the menu | exists, not measured here |
-| 6 | `SUSPECT_NATIVE_MIP_BIAS=auto` | texture sharpness by render size | exists, not measured here |
+| 1 | `SUSPECT_NATIVE_LEAN=1` | trimmed shaders, as NVIDIA cards get (`-lean`) | implemented, untested on hardware |
+| 2 | `SUSPECT_NATIVE_AMD_FIXES=1` | AMD corrections: first lane in both words of a ballot (`-try8`) | implemented, untested on hardware |
+| 3 | `SUSPECT_NATIVE_RADEON_TRY=exits` | loop iteration count in the loop's exit test (`-try1`) | implemented, untested on hardware |
+| 4 | `SUSPECT_NATIVE_RADEON_TRY=lanes` | first-lane read of an alike value stays as such (`-try2`) | implemented, untested on hardware |
+| 5 | `SUSPECT_NATIVE_RADEON_TRY=ballots` | as arm 2 on its own (`-try8`) | implemented, untested on hardware |
+| 6 | `SUSPECT_NATIVE_RADEON_TRY=fog` | light in fog counts exactly, against blue dots (`-try128`) | implemented, untested on hardware |
+| 7 | `SUSPECT_NATIVE_RADEON_TRY=numbers` | fast floats without what a NaN or an infinity breaks (`-try4`) | implemented, untested on hardware |
+| 8 | `SUSPECT_NATIVE_KILLS_GO_ON=1` | every lane goes on past a kill as on RX 7000 (`-going-on`) | implemented, untested on hardware |
+| 9 | `SUSPECT_NATIVE_RADEON_SPARE=wait` | power lines wait behind every 8th draw, plants behind each | implemented, untested on hardware |
+| 10 | `SUSPECT_NATIVE_RADEON_SPARE=thin` | power lines without conservative rasterization (diagnostic) | implemented, untested on hardware |
+| 11 | `SUSPECT_NATIVE_RADEON_SPARE=seats` | stadium seats, poles and bins left out (diagnostic) | implemented, untested on hardware |
+| 12 | `SUSPECT_NATIVE_RADEON_SPARE=explosions` | explosions left out (diagnostic) | implemented, untested on hardware |
+| 13 | `SUSPECT_NATIVE_AMD_DEPTH=0` | light estimate without looking up depth by texture number | implemented, untested on hardware |
+| 14 | `SUSPECT_NATIVE_FSR_CLEAN=0` | FSR without the clean pass (default on on AMD) | implemented, untested on hardware |
+| 15 | `SUSPECT_NATIVE_CLASS_CONE=1` | a trial switch of the translator | exists, not measured here |
+| 16 | `SUSPECT_NATIVE_SHADER_OPT=255` | adds loop-invariant code motion | exists, not measured here |
+| 17 | `SUSPECT_NATIVE_ROOT_CONSTANTS=1` | measured faster on one NVIDIA card only | exists, not measured here |
+| 18 | `SUSPECT_NATIVE_MENU_RT=off` | no ray tracing in the menu | exists, not measured here |
+| 19 | `SUSPECT_NATIVE_MIP_BIAS=auto` | texture sharpness by render size | exists, not measured here |
+| 20 | `tools/build-rdna2.ps1` | opt-in tuned build: fat LTO, one codegen unit, `-C target-cpu=znver3` | needs hardware |
 
 Leave `SUSPECT_NATIVE_FAST_FP` as it is on AMD.
 
-`SUSPECT_NATIVE_AMD_FIXES`, `SUSPECT_NATIVE_RADEON_TRY`, `SUSPECT_NATIVE_KILLS_GO_ON` and the other Suspect Native 3.2.0 AMD switches are **not in Mars**: setting them does nothing.
+The Suspect Native 3.2.0 AMD switches are in Mars behind these switches: `SUSPECT_NATIVE_AMD_FIXES`, `SUSPECT_NATIVE_RADEON_TRY`, `SUSPECT_NATIVE_KILLS_GO_ON`, `SUSPECT_NATIVE_AMD_DEPTH`, `SUSPECT_NATIVE_RADEON_SPARE` and `SUSPECT_NATIVE_FSR_CLEAN`. None has been run on hardware. The 3.2.0 RAM-to-VRAM texture cache was not ported (see `FINAL_FINDINGS.md`).
 
-If arm 1 crashes or draws wrong, remove the variable: the next start makes the old shader pack again.
+If an arm crashes or draws wrong, remove the variable: the next start makes the old shader pack or translations again.
 
 ## Cache guard on the RX 6900 XT (optional)
 

@@ -66,6 +66,7 @@ impl Radeon {
 }
 
 static RADEON: OnceLock<Option<Radeon>> = OnceLock::new();
+static INTEL: OnceLock<bool> = OnceLock::new();
 
 #[cfg(test)]
 thread_local! {
@@ -80,6 +81,11 @@ pub(super) fn radeon() -> Option<Radeon> {
         return Some(kind);
     }
     RADEON.get().copied().flatten()
+}
+
+/// Whether the renderer's card is Intel's. (None is until there is one.)
+pub(super) fn is_intel() -> bool {
+    INTEL.get().copied().unwrap_or(false)
 }
 
 impl Can {
@@ -512,6 +518,7 @@ pub(super) fn make() -> Result<(), String> {
         };
         tracing::info!("PC renderer: the card: {name}, {} MiB, driver {}; {can:x?}", said.DedicatedVideoMemory >> 20, version(driver));
         renewed::drawn_with(said.VendorId, crate::panels::on_wine());
+        INTEL.get_or_init(|| said.VendorId == 0x8086);
         if let Some(kind) = *RADEON.get_or_init(|| Radeon::of(said.VendorId, said.DeviceId)) {
             tracing::info!("PC renderer: one of AMD's cards ({kind:?}, {:#06x}): made for with the care its driver wants", said.DeviceId);
         }

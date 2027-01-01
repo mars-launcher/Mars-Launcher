@@ -1092,7 +1092,12 @@ impl Recipe {
 
     /// See [`left_out`].
     fn is_left_out(&self) -> bool {
+        let pixel = match &self.programs.pixel {
+            Pixel::Of(p) => Some(p.hash),
+            _ => None,
+        };
         matches!(&self.programs.pixel, Pixel::Of(p) if left_out(p.hash, card::radeon()))
+            || super::spared::left_out((self.programs.first.stage == Stage::Mesh).then_some(self.programs.first.hash), pixel)
     }
 
     /// Whether it would be that other form now.
