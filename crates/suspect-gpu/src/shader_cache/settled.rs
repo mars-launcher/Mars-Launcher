@@ -70,6 +70,16 @@ fn host_facts() -> [u8; 32] {
     for fact in [emit::host_uses_wave32(), emit::host_nvidia(), emit::host_amd(), emit::host_ray_queries(), cfg!(feature = "diagnostics")] {
         h.update(&[u8::from(fact)]);
     }
+    if emit::host_min_wave() != 0 {
+        h.update(b"min wave");
+        h.update(&emit::host_min_wave().to_le_bytes());
+    }
+    if !emit::host_barycentrics() {
+        h.update(b"no barycentrics");
+    }
+    if emit::mesh_emulation() {
+        h.update(b"mesh emulation");
+    }
     *h.finalize().as_bytes()
 }
 

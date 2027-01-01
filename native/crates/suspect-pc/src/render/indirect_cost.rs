@@ -138,11 +138,17 @@ fn how_many_threads_of_a_large_call_run() {
     let Some(gpu) = Gpu::get() else { return };
     let d = &gpu.device;
     let root = signature(d);
+    // `WaveSize(32)` only where the card runs waves of 32 (`WaveLaneCountMin <= 32`): a card of
+    // 64-lane waves only refuses the pipeline at creation.
+    let mut o1 = D3D12_FEATURE_DATA_D3D12_OPTIONS1::default();
+    let wave32 = unsafe { d.CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS1, (&raw mut o1).cast(), size_of_val(&o1) as u32) }.is_ok()
+        && o1.WaveLaneCountMin <= 32;
+    let wave = if wave32 { "[WaveSize(32)] " } else { "" };
     for (size, threads) in [("8, 4, 1", 32u32), ("8, 8, 1", 64), ("64, 1, 1", 64)] {
         let Some(code) = compiled(
             "cs_6_6",
             &format!(
-                "RWStructuredBuffer<uint> o : register(u0); [WaveSize(32)] [numthreads({size})] void main(uint3 g : SV_GroupID, uint i : SV_GroupIndex) {{ uint was; \
+                "RWStructuredBuffer<uint> o : register(u0); {wave}[numthreads({size})] void main(uint3 g : SV_GroupID, uint i : SV_GroupIndex) {{ uint was; \
                  if (i == 0) {{ InterlockedAdd(o[0], 1, was); InterlockedMax(o[1], g.x, was); }} InterlockedAdd(o[2], 1, was); }}"
             ),
         ) else {

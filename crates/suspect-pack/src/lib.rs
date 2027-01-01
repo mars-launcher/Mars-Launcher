@@ -37,6 +37,8 @@ pub struct Card {
     pub amd: bool,
     /// AMD's cards of the RX 6000 kind ([`is_rdna2`]), whose driver wants other care than the later ones' (`emit::set_radeon`).
     pub rdna2: bool,
+    /// AMD's RX 400 and 500 cards (GCN 4, [`is_polaris`]): waves of 64 lanes only, no `SV_Barycentrics`, no mesh shaders.
+    pub polaris: bool,
     /// Its programs are made with the trimmed forms NVIDIA's get (`emit::set_lean`): a trial for RX 6000 cards (`SUSPECT_NATIVE_LEAN = 1`).
     pub lean: bool,
     /// Its water reflections' resolve looks whether a ray counts before taking its colour (`emit::set_water_ray_fix`): a trial
@@ -52,6 +54,7 @@ pub struct Card {
 const NO_RAYS: &str = "-without-rays";
 /// What stands behind the lanes of AMD's, by [`Card::rdna2`]. (Programs made before there were two kinds had nothing there: they are made again.)
 const RDNA2: &str = "-rdna2";
+const POLARIS: &str = "-polaris";
 const LATER: &str = "-later";
 const LEAN: &str = "-lean";
 const WATER_FIX: &str = "-waterfix";
@@ -70,7 +73,7 @@ impl std::fmt::Display for Card {
     /// One word, for the name of a file: `nvidia-32`, `amd-64-rdna2`.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let maker = if self.nvidia { "nvidia" } else if self.amd { "amd" } else { "other" };
-        let kind = if !self.amd { "" } else if self.rdna2 { RDNA2 } else { LATER };
+        let kind = if !self.amd { "" } else if self.rdna2 { RDNA2 } else if self.polaris { POLARIS } else { LATER };
         let lean = if self.lean { LEAN } else { "" };
         let water = if self.water_fix { WATER_FIX } else { "" };
         write!(f, "{maker}-{}{kind}{lean}{water}{}", self.lanes, if self.rays { "" } else { NO_RAYS })
@@ -85,13 +88,15 @@ impl std::str::FromStr for Card {
         let (word, water_fix) = word.strip_suffix(WATER_FIX).map_or((word, false), |word| (word, true));
         let (word, lean) = word.strip_suffix(LEAN).map_or((word, false), |word| (word, true));
         let (word, rdna2) = word.strip_suffix(RDNA2).map_or((word, false), |word| (word, true));
+        let (word, polaris) = word.strip_suffix(POLARIS).map_or((word, false), |word| (word, true));
         let (word, later) = word.strip_suffix(LATER).map_or((word, false), |word| (word, true));
         let (maker, lanes) = word.split_once('-').ok_or(())?;
-        if (maker == "amd") != (rdna2 || later) || rdna2 && later || lean && !rdna2 {
+        let kinds = [rdna2, polaris, later].into_iter().filter(|&kind| kind).count();
+        if (maker == "amd") != (kinds > 0) || kinds > 1 || lean && !rdna2 {
             return Err(());
         }
         let lanes = lanes.parse().map_err(|_| ())?;
-        matches!(maker, "nvidia" | "amd" | "other").then_some(Self { nvidia: maker == "nvidia", amd: maker == "amd", rdna2, lean, water_fix, lanes, rays }).ok_or(())
+        matches!(maker, "nvidia" | "amd" | "other").then_some(Self { nvidia: maker == "nvidia", amd: maker == "amd", rdna2, polaris, lean, water_fix, lanes, rays }).ok_or(())
     }
 }
 
@@ -202,6 +207,9 @@ pub fn set_card(card: Card) {
     emit::set_host_amd(card.amd);
     emit::set_radeon(card.amd.then_some(if card.rdna2 { emit::Radeon::Rdna2 } else { emit::Radeon::Later }));
     emit::set_host_max_wave(card.lanes);
+    // Polaris runs waves of 64 lanes only (no `WaveSize(32)`) and has no `SV_Barycentrics`. Mesh programs are not made for the emulated path here: the packer's `translate` keeps a mesh program a mesh program, and the emulated mesh programs come from `emit::translate_mesh_emu`.
+    emit::set_host_min_wave(if card.polaris { 64 } else { 0 });
+    emit::set_host_barycentrics(!card.polaris);
     // (Compared with a ready pack's on this kind of card alone.)
     emit::set_lean(card.nvidia || card.lean);
     emit::set_water_ray_fix(card.water_fix);
@@ -837,24 +845,26 @@ fn make_of<C: AsRef<[u8]> + Sync>(
 mod tests {
     use super::*;
 
-    const CARD: Card = Card { nvidia: true, amd: false, rdna2: false, lean: false, water_fix: false, lanes: 32, rays: true };
+    const CARD: Card = Card { nvidia: true, amd: false, rdna2: false, polaris: false, lean: false, water_fix: false, lanes: 32, rays: true };
     const AMDS: Card = Card { nvidia: false, amd: true, lanes: 64, ..CARD };
 
     #[test]
     fn a_kind_of_card_is_one_word() {
-        let all = [CARD, AMDS, Card { rdna2: true, ..AMDS }, Card { rdna2: true, lean: true, ..AMDS }, Card { rdna2: true, water_fix: true, ..AMDS }, Card { nvidia: false, lanes: 16, ..CARD }];
+        let all = [CARD, AMDS, Card { rdna2: true, ..AMDS }, Card { rdna2: true, lean: true, ..AMDS }, Card { rdna2: true, water_fix: true, ..AMDS }, Card { polaris: true, ..AMDS }, Card { nvidia: false, lanes: 16, ..CARD }];
         for card in all.into_iter().chain(all.map(|card| Card { rays: false, ..card })) {
             assert_eq!(card.to_string().parse(), Ok(card));
         }
         // (The name of the files that are there already.)
         assert_eq!((CARD.to_string(), Card { rays: false, ..CARD }.to_string()), ("nvidia-32".into(), "nvidia-32-without-rays".into()));
         assert_eq!("".parse::<Card>(), Err(()));
-        for no in ["matrox-32", "amd-64", "nvidia-32-rdna2", "amd-64-later-rdna2", "amd-64-later-lean", "nvidia-32-lean"] {
+        for no in ["matrox-32", "amd-64", "nvidia-32-rdna2", "amd-64-later-rdna2", "amd-64-later-lean", "nvidia-32-lean", "amd-64-polaris-rdna2", "amd-64-polaris-lean", "nvidia-32-polaris"] {
             assert_eq!(no.parse::<Card>(), Err(()), "{no}");
         }
         assert_eq!(Card { rdna2: true, rays: false, ..AMDS }.to_string(), "amd-64-rdna2-without-rays");
         assert_eq!(Card { rdna2: true, lean: true, rays: false, ..AMDS }.to_string(), "amd-64-rdna2-lean-without-rays");
         assert_eq!(Card { rdna2: true, lean: true, water_fix: true, rays: false, ..AMDS }.to_string(), "amd-64-rdna2-lean-waterfix-without-rays");
+        assert_eq!(Card { polaris: true, ..AMDS }.to_string(), "amd-64-polaris");
+        assert_eq!(Card { polaris: true, rays: false, ..AMDS }.to_string(), "amd-64-polaris-without-rays");
     }
 
     #[test]

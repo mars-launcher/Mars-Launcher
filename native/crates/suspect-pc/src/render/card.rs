@@ -27,7 +27,16 @@ struct Can {
     rays: i32,
     barriers: bool,
     in_place: bool,
+    /// The emulated mesh path (`MARS_MESH_EMU_WIRED`): a card without mesh shaders takes it instead.
+    emulated_mesh: bool,
 }
+
+/// Whether the emulated mesh path is wired into this renderer: the translator makes the programs
+/// (`suspect_shader::emit::translate_mesh_emu`) and `Can::lacks` accepts a card without mesh
+/// shaders when this is on, but `pipelines.rs` and `recorder.rs` still create a mesh PSO and
+/// dispatch `DispatchMesh` from the pack. Until they create the emulated compute and draw programs,
+/// a card without mesh shaders is refused as before, naming what it lacks.
+const MESH_EMU_WIRED: bool = false;
 
 /// What the device says about one group of what it can; noughts if it does not know the group.
 ///
@@ -98,6 +107,8 @@ impl Can {
                 rays: asked::<D3D12_FEATURE_DATA_D3D12_OPTIONS5>(device, D3D12_FEATURE_D3D12_OPTIONS5).RaytracingTier.0,
                 barriers: asked::<D3D12_FEATURE_DATA_D3D12_OPTIONS12>(device, D3D12_FEATURE_D3D12_OPTIONS12).EnhancedBarriersSupported.as_bool(),
                 in_place: cvv::there(device, vendor),
+                // (`make` asks by the card's kind and `MESH_EMU_WIRED`)
+                emulated_mesh: false,
             }
         }
     }
@@ -107,7 +118,7 @@ impl Can {
             (self.model >= D3D_SHADER_MODEL_6_6.0, "programs of shader model 6.6"),
             (self.binding >= D3D12_RESOURCE_BINDING_TIER_3.0, "room for a million views at once (resource binding tier 3)"),
             (self.tiles >= D3D12_TILED_RESOURCES_TIER_2.0, "memory filled in piece by piece (tiled resources tier 2)"),
-            (self.mesh >= D3D12_MESH_SHADER_TIER_1.0, "mesh shaders"),
+            (self.mesh >= D3D12_MESH_SHADER_TIER_1.0 || self.emulated_mesh, "mesh shaders"),
             (self.barriers, "enhanced barriers"),
         ]
         .into_iter()
@@ -478,11 +489,14 @@ pub(super) fn make() -> Result<(), String> {
                 continue;
             }
         };
-        let can = Can::of(&device, said.VendorId);
+        let mut can = Can::of(&device, said.VendorId);
+        can.emulated_mesh = MESH_EMU_WIRED
+            && Radeon::of(said.VendorId, said.DeviceId) == Some(Radeon::Polaris)
+            && std::env::var("SUSPECT_NATIVE_MESH_EMU").ok().as_deref().map(str::trim) != Some("0");
         let lacks = can.lacks();
         if !lacks.is_empty() {
             let why = match Radeon::of(said.VendorId, said.DeviceId) {
-                Some(Radeon::Polaris) => " (an RX 400 or 500 card: the game cannot run on it until Mars can draw without mesh shaders)",
+                Some(Radeon::Polaris) => " (an RX 400 or 500 card: the emulated mesh path is translated and gated, but not yet wired into the renderer)",
                 _ => "",
             };
             refused.push(format!("{name} does not have {}{why}", lacks.join(", ")));
@@ -537,11 +551,21 @@ mod tests {
     #[test]
     fn a_card_that_is_not_enough_is_told_all_it_lacks() {
         assert_eq!(Can::default().lacks().len(), 5);
-        let enough = Can { model: 0x66, binding: 3, tiles: 2, mesh: 10, rays: 11, barriers: true, in_place: true };
+        let enough = Can { model: 0x66, binding: 3, tiles: 2, mesh: 10, rays: 11, barriers: true, in_place: true, emulated_mesh: false };
         assert_eq!(enough.lacks(), Vec::<&str>::new());
         assert_eq!(Can { mesh: 0, barriers: false, ..enough }.lacks().iter().map(|l| &l[..6]).collect::<Vec<_>>(), ["mesh s", "enhanc"]);
         assert!([0, 10].iter().all(|&rays| Can { rays, ..enough }.lacks().is_empty()), "with ray tracing off");
         assert!(Can { in_place: false, ..enough }.lacks().is_empty(), "what the processor writes goes by copies there");
+    }
+
+    #[test]
+    fn a_card_without_mesh_shaders_takes_the_emulated_path_only_when_wired() {
+        let enough = Can { model: 0x66, binding: 3, tiles: 2, mesh: 10, rays: 11, barriers: true, in_place: true, emulated_mesh: false };
+        // Polaris with the emulated mesh path: no mesh tier, no rays, no `SV_Barycentrics` yet.
+        let polaris = Can { mesh: 0, rays: 0, emulated_mesh: true, ..enough };
+        assert_eq!(polaris.lacks(), Vec::<&str>::new());
+        assert_eq!(Can { emulated_mesh: false, ..polaris }.lacks(), vec!["mesh shaders"]);
+        assert!(!MESH_EMU_WIRED, "the emulated mesh path is not wired into the renderer yet");
     }
 
     #[test]

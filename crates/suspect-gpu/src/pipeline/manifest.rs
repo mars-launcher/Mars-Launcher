@@ -632,6 +632,8 @@ fn identity_now(dir: &Path) -> [u8; IDENTITY] {
 /// (`host_uses_wave32`), the host's float lowering mode
 /// (`host_float_bits`), whether the host is NVIDIA's (`host_nvidia`)
 /// or AMD's (`host_amd`), whether it lacks inline ray queries (`host_ray_queries`),
+/// its narrowest wave (`host_min_wave`), whether it has `SV_Barycentrics`
+/// (`host_barycentrics`) and whether mesh programs are emulated (`mesh_emulation`),
 /// every switch a translation reads
 /// (`suspect_shader::SWITCHES`) and the clean-up passes (`shader_opt`). This
 /// hashes the same settings, by the same accessors, the switches by name
@@ -660,6 +662,16 @@ fn translation_settings_for(float_bits: u32) -> [u8; 32] {
     hash.update(&[u8::from(suspect_shader::emit::host_amd())]);
     if !suspect_shader::emit::host_ray_queries() {
         hash.update(b"no ray queries");
+    }
+    if suspect_shader::emit::host_min_wave() != 0 {
+        hash.update(b"min wave");
+        hash.update(&suspect_shader::emit::host_min_wave().to_le_bytes());
+    }
+    if !suspect_shader::emit::host_barycentrics() {
+        hash.update(b"no barycentrics");
+    }
+    if suspect_shader::emit::mesh_emulation() {
+        hash.update(b"mesh emulation");
     }
     hash.update(&suspect_shader::emit::shader_opt().to_le_bytes());
     hash.update(&(suspect_shader::SWITCHES.len() as u64).to_le_bytes());

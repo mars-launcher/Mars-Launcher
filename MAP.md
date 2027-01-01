@@ -53,6 +53,7 @@ A PR that adds, moves or removes a crate, app, tool, top-level doc or `docs/` pa
 - `tools/measure/`: turns a measured scene run into a report. Topics: measurement, PresentMon, redacted report.
 - `tools/memory-report/`: the game's RAM and card memory from its log, before and after. Topics: memory, working set, VRAM, Rage Mode.
 - `tools/offline-store/`: packaging for the Offline Store launchers. Topics: Offline Store, launchers.
+- `tools/polaris-check/`: reads a Mars log and the environment and reports Polaris capabilities, wrapper-reported caps, emulated-mesh mode status and the RX 580 session assertions. Topics: Polaris, RX 580, capabilities, emulated mesh, checker.
 - `tools/pr-groups/`: groups open PRs to review together. Topics: PR review, overlap.
 - `tools/queue-report/`: when GPU work was recorded and submitted. Topics: queue timing, submission.
 

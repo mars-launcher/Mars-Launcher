@@ -82,6 +82,20 @@ fn build() -> &'static [u8; 32] {
         if !suspect_shader::emit::host_ray_queries() {
             hash.update(b"no ray queries");
         }
+        // And the host axes the Polaris path adds: the narrowest wave (`WaveSize(32)`
+        // is not emitted on a host of 64-lane waves only), emulated barycentrics
+        // (`MARS_BARYCENTRICS` inputs) and the emulated mesh path. Each only where it
+        // differs from the default, so the keys of every other host stay as they were.
+        if suspect_shader::emit::host_min_wave() != 0 {
+            hash.update(b"min wave");
+            hash.update(&suspect_shader::emit::host_min_wave().to_le_bytes());
+        }
+        if !suspect_shader::emit::host_barycentrics() {
+            hash.update(b"no barycentrics");
+        }
+        if suspect_shader::emit::mesh_emulation() {
+            hash.update(b"mesh emulation");
+        }
         // So are the switches a translation reads: without them here a
         // run with a translator switch set is served the translations an
         // earlier run of the same executable cached with the switch unset.

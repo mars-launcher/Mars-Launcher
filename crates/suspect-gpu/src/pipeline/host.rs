@@ -843,8 +843,11 @@ impl HostPipeline {
             stages.extend(quad_stage.as_ref().map(|ps| (ps, D3D12_SHADER_VISIBILITY_PIXEL, false)));
             stages
         };
-        if mesh.is_some() && !host()?.mesh_shaders() {
-            return refuse("the host GPU has no mesh shaders (or no shader model 6.6)", shaders);
+        if mesh.is_some() && !host()?.mesh_shaders() && !crate::host::emulated_mesh_available() {
+            return refuse(
+                "the host GPU has no mesh shaders (or no shader model 6.6), and the emulated mesh path is not available on it",
+                shaders,
+            );
         }
         let mut dwords = 0;
         for &(s, _, quad) in &stages {

@@ -2785,6 +2785,30 @@ pub(crate) fn mesh_shaders_supported(device: &ID3D12Device) -> Option<bool> {
     asked.is_ok().then_some(model.HighestShaderModel.0 >= D3D_SHADER_MODEL_6_6.0)
 }
 
+/// Whether the emulated mesh and emulated barycentrics paths are wired into the pipeline layer
+/// (`pipeline/host.rs`): the translator makes the programs (`suspect_shader::emit::translate_mesh_emu`,
+/// `MARS_BARYCENTRICS` inputs) and the gates here accept them when this is true, but the pipeline
+/// layer still makes one PSO per stage of the pack and has no emulated compute + draw path yet.
+/// Until it does, a host without mesh shaders or `SV_Barycentrics` is refused as before.
+pub(crate) const EMULATION_WIRED: bool = false;
+
+/// Whether mesh programs are translated for the emulated mesh path on this host: AMD's RX 400 and
+/// 500 cards (Polaris: no mesh shaders, no `SV_Barycentrics`, waves of 64 lanes only), or any
+/// card with `SUSPECT_NATIVE_MESH_EMU=1` (the test override for a card that has mesh shaders).
+/// `SUSPECT_NATIVE_MESH_EMU=0` turns it off. (The device numbers are `suspect_pack::is_polaris`'s.)
+pub(crate) fn mesh_emulation_wanted(vendor: u32, device: u32) -> bool {
+    match std::env::var("SUSPECT_NATIVE_MESH_EMU").ok().as_deref().map(str::trim) {
+        Some("1" | "on" | "true") => true,
+        Some("0" | "off" | "false") => false,
+        _ => vendor == 0x1002 && matches!(device, 0x67c0..=0x67ff | 0x694c..=0x694f | 0x6980..=0x699f | 0x6fdf),
+    }
+}
+
+/// Whether the emulated mesh path can be used on this host now (`EMULATION_WIRED` and the translator's axis on).
+pub(crate) fn emulated_mesh_available() -> bool {
+    EMULATION_WIRED && suspect_shader::emit::mesh_emulation()
+}
+
 /// What a host device's non-optional D3D12 shader capabilities
 /// (`SV_Barycentrics` and mesh shaders at SM 6.6) mean for a run.
 #[derive(Debug, PartialEq, Eq)]
@@ -2803,17 +2827,31 @@ enum RequiredShaderCaps {
 /// The verdict for a device's `SV_Barycentrics` and SM 6.6 mesh shader probes
 /// (`None`: the query failed). Any confirmed `Some(false)` refuses startup even
 /// if the other query returned `None`.
+#[cfg_attr(not(test), allow(dead_code))]
 fn required_shader_caps(barycentrics: Option<bool>, mesh_shaders: Option<bool>) -> RequiredShaderCaps {
-    let missing_barycentrics = barycentrics == Some(false);
-    let missing_mesh_shaders = mesh_shaders == Some(false);
+    required_shader_caps_with(barycentrics, mesh_shaders, false, false)
+}
+
+/// [`required_shader_caps`] for a host that can take the emulated paths: a missing `SV_Barycentrics`
+/// when pixel programs read the emulated `MARS_BARYCENTRICS` input instead (`emulated_barycentrics`),
+/// and a missing mesh shader tier when mesh programs are emulated (`emulated_mesh`). Anything else
+/// still refuses, naming what is missing.
+fn required_shader_caps_with(
+    barycentrics: Option<bool>,
+    mesh_shaders: Option<bool>,
+    emulated_barycentrics: bool,
+    emulated_mesh: bool,
+) -> RequiredShaderCaps {
+    let missing_barycentrics = barycentrics == Some(false) && !emulated_barycentrics;
+    let missing_mesh_shaders = mesh_shaders == Some(false) && !emulated_mesh;
     if missing_barycentrics || missing_mesh_shaders {
         return RequiredShaderCaps::Refused {
             missing_barycentrics,
             missing_mesh_shaders,
         };
     }
-    let barycentrics_unknown = barycentrics.is_none();
-    let mesh_shaders_unknown = mesh_shaders.is_none();
+    let barycentrics_unknown = barycentrics.is_none() && !emulated_barycentrics;
+    let mesh_shaders_unknown = mesh_shaders.is_none() && !emulated_mesh;
     if barycentrics_unknown || mesh_shaders_unknown {
         return RequiredShaderCaps::Unknown {
             barycentrics_unknown,
@@ -2856,7 +2894,9 @@ fn shader_caps_refusal(missing_barycentrics: bool, missing_mesh_shaders: bool, w
 fn require_shader_caps(device: &ID3D12Device) {
     let barycentrics = barycentrics_supported(device);
     let mesh_shaders = mesh_shaders_supported(device);
-    match required_shader_caps(barycentrics, mesh_shaders) {
+    let emulated_barycentrics = EMULATION_WIRED && !suspect_shader::emit::host_barycentrics();
+    let emulated_mesh = emulated_mesh_available();
+    match required_shader_caps_with(barycentrics, mesh_shaders, emulated_barycentrics, emulated_mesh) {
         RequiredShaderCaps::Supported => {}
         RequiredShaderCaps::Unknown {
             barycentrics_unknown,
@@ -2945,6 +2985,37 @@ fn required_shader_caps_covers_all_probe_combinations() {
             mesh_shaders_unknown: true,
         }
     );
+}
+
+#[cfg(test)]
+#[test]
+fn emulated_shader_caps_accept_only_what_is_enabled() {
+    use RequiredShaderCaps::*;
+    // The emulated mesh and barycentrics paths accept a missing capability only when on.
+    assert_eq!(required_shader_caps_with(Some(false), Some(false), true, true), Supported);
+    assert_eq!(required_shader_caps_with(Some(false), Some(false), true, false), Refused { missing_barycentrics: false, missing_mesh_shaders: true });
+    assert_eq!(required_shader_caps_with(Some(false), Some(false), false, true), Refused { missing_barycentrics: true, missing_mesh_shaders: false });
+    assert_eq!(required_shader_caps_with(Some(false), Some(true), false, true), Refused { missing_barycentrics: true, missing_mesh_shaders: false });
+    assert_eq!(required_shader_caps_with(Some(true), Some(false), true, false), Refused { missing_barycentrics: false, missing_mesh_shaders: true });
+    // Both missing capabilities are emulated: what the probes could not read does not refuse either.
+    assert_eq!(required_shader_caps_with(None, Some(false), true, true), Supported);
+    assert_eq!(required_shader_caps_with(None, None, true, true), Supported);
+    // Without the emulated paths the verdict is the one before them.
+    for b in [None, Some(true), Some(false)] {
+        for m in [None, Some(true), Some(false)] {
+            assert_eq!(required_shader_caps_with(b, m, false, false), required_shader_caps(b, m));
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn polaris_wants_emulated_mesh_by_its_number() {
+    // RX 580, RX 580 2048SP, RX 550: AMD's Polaris.
+    assert!([0x67df, 0x6fdf, 0x699f].iter().all(|&d| mesh_emulation_wanted(0x1002, d)));
+    assert!(!mesh_emulation_wanted(0x1002, 0x73df));
+    assert!(!mesh_emulation_wanted(0x10de, 0x67df));
+    assert!(!EMULATION_WIRED, "the emulated mesh path is not wired into the pipeline layer yet");
 }
 
 #[cfg(test)]
@@ -3384,6 +3455,8 @@ fn create() -> windows::core::Result<Host> {
         {
             tracing::info!(min = o1.WaveLaneCountMin, max = o1.WaveLaneCountMax, "host device: wave lanes");
             suspect_shader::emit::set_host_max_wave(o1.WaveLaneCountMax);
+            // 64: no `WaveSize(32)` compute program on this host (`host_wave64_only`)
+            suspect_shader::emit::set_host_min_wave(o1.WaveLaneCountMin);
         }
         // Whether Resizable BAR is on, one line for player logs (asked for 12-21): D3D12 tells it
         // through GPU upload heaps, which need ReBAR on and Windows 11 24H2 (or the experimental
@@ -3436,10 +3509,22 @@ fn create() -> windows::core::Result<Host> {
         // NVIDIA's graphics stages read user data at rows the driver cannot know
         // (`suspect_shader::emit::USER_ZERO`), whichever way the device was chosen;
         // `SUSPECT_NATIVE_HOST_FLOAT` only acts there too.
-        let vendor = adapter.as_ref().and_then(|a| a.GetDesc1().ok()).map_or(0, |d| d.VendorId);
+        let desc = adapter.as_ref().and_then(|a| a.GetDesc1().ok());
+        let vendor = desc.as_ref().map_or(0, |d| d.VendorId);
+        let number = desc.as_ref().map_or(0, |d| d.DeviceId);
         let nvidia = vendor == 0x10de;
         suspect_shader::emit::set_host_nvidia(nvidia);
         suspect_shader::emit::set_host_amd(vendor == 0x1002);
+        // Polaris has no `SV_Barycentrics`: pixel programs read `MARS_BARYCENTRICS` instead.
+        suspect_shader::emit::set_host_barycentrics(barycentrics_supported(&device).unwrap_or(true));
+        let mesh_emu = mesh_emulation_wanted(vendor, number);
+        suspect_shader::emit::set_mesh_emulation(mesh_emu);
+        tracing::info!(
+            emulation = mesh_emu,
+            wired = EMULATION_WIRED,
+            "host device: mesh shader support mode={}",
+            if mesh_emu { "Emulate" } else { "Native" }
+        );
         // Below tier 1.1 every ray is a miss, in the translations and in the replacements
         // (`shader_replace`, `for_host`): the device refuses a shader with a ray query.
         suspect_shader::emit::set_host_ray_queries(
