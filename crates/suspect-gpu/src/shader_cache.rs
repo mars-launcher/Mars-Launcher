@@ -45,7 +45,7 @@ pub(crate) fn counts() -> (u64, u64) {
 
 /// What identifies this translator: its number (`suspect_shader::revision::CONVERTER`), the
 /// entries' encoding ([`MAGIC`]) and the translation settings it runs with (the loop limit, the view heap's null slot and the
-/// end of the title's slots there, the clean-up passes, and every
+/// end of the title's slots there, the clean-up passes, the trimmed forms [`suspect_shader::emit::lean`], and every
 /// `SUSPECT_NATIVE_` switch a translation reads, `suspect_shader::SWITCHES`).
 fn build() -> &'static [u8; 32] {
     static BUILD: OnceLock<[u8; 32]> = OnceLock::new();
@@ -78,6 +78,8 @@ fn build() -> &'static [u8; 32] {
         hash.update(&[u8::from(suspect_shader::emit::host_nvidia())]);
         // And whether it is AMD's, whose branches are on plain conditions.
         hash.update(&[u8::from(suspect_shader::emit::host_amd())]);
+        // And whether the programs are made with the trimmed forms (`SUSPECT_NATIVE_LEAN`, `set_lean`).
+        hash.update(&[u8::from(suspect_shader::emit::lean())]);
         // And whether it lacks inline ray queries, where every ray is a miss.
         if !suspect_shader::emit::host_ray_queries() {
             hash.update(b"no ray queries");

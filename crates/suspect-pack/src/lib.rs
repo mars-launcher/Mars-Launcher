@@ -8,7 +8,7 @@ use std::io::{Read as _, Seek, SeekFrom, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::time::Duration;
 
 use suspect_shader::emit::handed::{self, Value};
@@ -37,6 +37,8 @@ pub struct Card {
     pub amd: bool,
     /// AMD's cards of the RX 6000 kind ([`is_rdna2`]), whose driver wants other care than the later ones' (`emit::set_radeon`).
     pub rdna2: bool,
+    /// One of those whose programs let every lane go on past a kill, as the later cards' do (`SUSPECT_NATIVE_KILLS_GO_ON=1`).
+    pub going_on: bool,
     /// Its programs are made with the trimmed forms NVIDIA's get (`emit::set_lean`): a trial for RX 6000 cards (`SUSPECT_NATIVE_LEAN = 1`).
     pub lean: bool,
     /// Its water reflections' resolve looks whether a ray counts before taking its colour (`emit::set_water_ray_fix`): a trial
@@ -46,6 +48,22 @@ pub struct Card {
     pub lanes: u32,
     /// It traces rays out of ordinary programs (DXR 1.1). Else no program for it does: every ray hits nothing.
     pub rays: bool,
+    /// What is tried on AMD's cards ([`tries`]); 0 on every other.
+    pub tries: u8,
+}
+
+/// What this file tries beside `emit::TRIES`, as [`TRY_FOG`]: the light of lamps in fog counts exactly too ([`exact`]).
+const FOG: &str = "fog";
+/// Its bit in [`Card::tries`], behind all of `emit::TRIES`.
+const TRY_FOG: u8 = 1 << 7;
+const _: () = assert!(emit::TRIES.len() < 8);
+
+/// What `SUSPECT_NATIVE_RADEON_TRY` asks for on a card of AMD's (`emit::TRIES` and [`FOG`], with commas between them, or `all`). Unset: nothing. It
+/// is part of the word for the card, so with other tries the pack is made again.
+pub fn tries(asked: Option<&str>) -> u8 {
+    let asked: Vec<&str> = asked.unwrap_or_default().split(',').map(str::trim).collect();
+    let is = |name: &str| asked.contains(&name) || asked.contains(&"all");
+    (0..emit::TRIES.len()).filter(|&i| is(emit::TRIES[i])).map(|i| 1 << i).sum::<u8>() | if is(FOG) { TRY_FOG } else { 0 }
 }
 
 /// The end of the word for a card without rays.
@@ -53,6 +71,10 @@ const NO_RAYS: &str = "-without-rays";
 /// What stands behind the lanes of AMD's, by [`Card::rdna2`]. (Programs made before there were two kinds had nothing there: they are made again.)
 const RDNA2: &str = "-rdna2";
 const LATER: &str = "-later";
+/// Behind [`RDNA2`], by [`Card::going_on`].
+const GOING_ON: &str = "-going-on";
+/// What stands behind that where something is tried, and [`Card::tries`].
+const TRIES: &str = "-try";
 const LEAN: &str = "-lean";
 const WATER_FIX: &str = "-waterfix";
 
@@ -71,9 +93,11 @@ impl std::fmt::Display for Card {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let maker = if self.nvidia { "nvidia" } else if self.amd { "amd" } else { "other" };
         let kind = if !self.amd { "" } else if self.rdna2 { RDNA2 } else { LATER };
+        let on = if self.going_on { GOING_ON } else { "" };
         let lean = if self.lean { LEAN } else { "" };
         let water = if self.water_fix { WATER_FIX } else { "" };
-        write!(f, "{maker}-{}{kind}{lean}{water}{}", self.lanes, if self.rays { "" } else { NO_RAYS })
+        let tries = if self.tries != 0 { format!("{TRIES}{}", self.tries) } else { String::new() };
+        write!(f, "{maker}-{}{kind}{on}{lean}{water}{tries}{}", self.lanes, if self.rays { "" } else { NO_RAYS })
     }
 }
 
@@ -82,16 +106,21 @@ impl std::str::FromStr for Card {
 
     fn from_str(word: &str) -> Result<Self, ()> {
         let (word, rays) = word.strip_suffix(NO_RAYS).map_or((word, true), |word| (word, false));
+        let (word, tries) = match word.split_once(TRIES) {
+            Some((word, tries)) => (word, tries.parse().map_err(|_| ())?),
+            None => (word, 0),
+        };
         let (word, water_fix) = word.strip_suffix(WATER_FIX).map_or((word, false), |word| (word, true));
         let (word, lean) = word.strip_suffix(LEAN).map_or((word, false), |word| (word, true));
+        let (word, going_on) = word.strip_suffix(GOING_ON).map_or((word, false), |word| (word, true));
         let (word, rdna2) = word.strip_suffix(RDNA2).map_or((word, false), |word| (word, true));
         let (word, later) = word.strip_suffix(LATER).map_or((word, false), |word| (word, true));
         let (maker, lanes) = word.split_once('-').ok_or(())?;
-        if (maker == "amd") != (rdna2 || later) || rdna2 && later || lean && !rdna2 {
+        if (maker == "amd") != (rdna2 || later) || rdna2 && later || lean && !rdna2 || going_on && !rdna2 || tries != 0 && maker != "amd" {
             return Err(());
         }
         let lanes = lanes.parse().map_err(|_| ())?;
-        matches!(maker, "nvidia" | "amd" | "other").then_some(Self { nvidia: maker == "nvidia", amd: maker == "amd", rdna2, lean, water_fix, lanes, rays }).ok_or(())
+        matches!(maker, "nvidia" | "amd" | "other").then_some(Self { nvidia: maker == "nvidia", amd: maker == "amd", rdna2, going_on, lean, water_fix, lanes, rays, tries }).ok_or(())
     }
 }
 
@@ -200,7 +229,13 @@ pub fn set_card(card: Card) {
     emit::set_no_root_lists();
     emit::set_host_nvidia(card.nvidia);
     emit::set_host_amd(card.amd);
-    emit::set_radeon(card.amd.then_some(if card.rdna2 { emit::Radeon::Rdna2 } else { emit::Radeon::Later }));
+    emit::set_radeon(card.amd.then_some(match (card.rdna2, card.going_on) {
+        (true, false) => emit::Radeon::Rdna2,
+        (true, true) => emit::Radeon::Rdna2GoingOn,
+        (false, _) => emit::Radeon::Later,
+    }));
+    emit::set_radeon_tries(if card.amd { card.tries & !TRY_FOG } else { 0 });
+    TRIES_FOG.store(card.amd && card.tries & TRY_FOG != 0, Relaxed);
     emit::set_host_max_wave(card.lanes);
     // (Compared with a ready pack's on this kind of card alone.)
     emit::set_lean(card.nvidia || card.lean);
@@ -246,9 +281,38 @@ const IDLE_READS: [u64; 26] = [
 /// The program with a group's wait in a loop its lanes leave one after the other (`emit::with_own_turns`): the projected decals' tiles.
 const TURNS: u64 = 0x1f1f_bd86_759b_3da2;
 
+/// Forms of the pass that gathers the light in fog and clouds, one for each kind of tile, which count exactly on AMD's cards
+/// (`emit::with_exact_floats`): with the quick floats one of them (`90f66a7ce8cd6085`, which only rain asks for) gave the first four points of a tile a
+/// blue hundreds of times too bright there. Which of its sums does that nobody has found out. (`7c1419b5888b6d38` is our own HLSL in the pack, which
+/// this does not reach; none of its sums is a quick one.) Found by ka1qux (clancy-larp, commit de2f622, GPL-3.0-or-later).
+///
+/// Where that is tried ([`TRY_FOG`]), with them go the [`REFUSED`], which run right behind them for the light of lamps and write the same pictures. Each of those takes a place on the
+/// ray from the depth of what is seen through, twice, which is no number where there is nothing of the kind; the quick floats promise the card's
+/// compiler that there is no such thing. That this makes dots too is not shown, and nobody has
+/// seen a card run them so: hence not for all.
+///
+/// Not here is `c7feccae4e01e454`, the form most tiles take, which nobody has seen make a dot: with every float of every program exact, RX 9000 cards
+/// stopped for good in it at the first frame of the world, says vodka-rdna (commit c9d5ed1). A dot is better than that.
+const EXACT: [u64; 31] = [
+    0x0184_869d_6e47_e5fa, 0x037b_a4fa_5aec_bf89, 0x0a4e_ca09_cad1_51c0, 0x26cf_79a8_14c4_a7c8, 0x2862_e80a_e0bf_bd1f, 0x481d_8caa_494c_661c,
+    0x5d31_643f_fcd8_4085, 0x756f_a3f4_e4b4_e935, 0x776d_835d_a5ff_a646, 0x7c14_19b5_888b_6d38, 0x84ea_fa50_504b_c9ef, 0x85f8_e9ab_a7fd_e2a6,
+    0x87df_9971_1607_dd60, 0x8a7b_6807_6089_f7a8, 0x8bbc_bda6_008e_aa37, 0x90f6_6a7c_e8cd_6085, 0x915e_d81e_a580_a276, 0x919b_afe0_17d5_9512,
+    0x9c66_37ef_8c1f_1d96, 0xa764_02b7_1586_13cf, 0xb307_7d23_eaff_71b8, 0xb493_9788_e50c_1ed7, 0xbba9_0b2f_0ff2_eada, 0xbc6c_a78d_5425_c179,
+    0xc331_4946_6b53_52ed, 0xce30_cb33_0ef3_4306, 0xdb18_772f_ff8e_2c62, 0xdd1a_1a81_67ae_636e, 0xdf3a_ef23_e6df_0b24,
+    0xe500_8781_a83e_9e6d, 0xede5_9e0c_382b_d4d9,
+];
+
+/// Whether the [`REFUSED`] do too ([`TRY_FOG`], [`set_card`]).
+static TRIES_FOG: AtomicBool = AtomicBool::new(false);
+
+/// Whether program `hash` works its floats out exactly on this card ([`set_card`]).
+fn exact(hash: u64) -> bool {
+    emit::host_amd() && (EXACT.contains(&hash) || TRIES_FOG.load(Relaxed) && REFUSED.contains(&hash))
+}
+
 /// Whether the converter makes program `hash` otherwise than for the pack of the version before, beside the [`changed`] ones.
 fn anew(hash: u64) -> bool {
-    hash == TURNS || IDLE_READS.contains(&hash)
+    hash == TURNS || IDLE_READS.contains(&hash) || exact(hash)
 }
 
 /// Whether program `hash` has a raw form: for Ray Reconstruction, which wants every ray of a frame as it is, the reflections' rays get numbers of
@@ -296,7 +360,7 @@ fn form(hash: u64, container: &[u8], raw: bool, behind_mesh: bool) -> Vec<Result
         // (The ray's mark is read from the heap by its place in the table: nothing of this program's tables is bound apart.)
         let rooted = rooted && !(emit::water_ray_fix() && hash == emit::WATER_RESOLVE);
         let made = || if quad { emit::translate_quad_masked(container) } else { emit::translate(container) };
-        let bound = || emit::with_idle_lds_reads(IDLE_READS.contains(&hash), || emit::with_unknown_rows(behind_mesh, || bound(rooted, made)));
+        let bound = || emit::with_exact_floats(exact(hash), || emit::with_idle_lds_reads(IDLE_READS.contains(&hash), || emit::with_unknown_rows(behind_mesh, || bound(rooted, made))));
         guarded(|| if raw && emit::has_raw_rays(hash) { emit::with_raw_rays(bound) } else { bound() }.map_err(|e| e.to_string()))
     };
     let whole = |stage| -> Result<Made, Missing> {
@@ -334,7 +398,7 @@ fn form(hash: u64, container: &[u8], raw: bool, behind_mesh: bool) -> Vec<Result
 fn plain(hash: u64, container: &[u8], usual: &Made) -> Result<Made, Missing> {
     let made = || {
         let native = guarded(|| native(container))?;
-        let translate = || emit::with_idle_lds_reads(IDLE_READS.contains(&hash), || emit::translate(container));
+        let translate = || emit::with_exact_floats(exact(hash), || emit::with_idle_lds_reads(IDLE_READS.contains(&hash), || emit::translate(container)));
         let host = guarded(|| emit::without_lean(|| bound(true, translate)).map_err(|e| e.to_string()))?;
         if bindings::written(&host, &native, &[])? != usual.bindings {
             return Err("its plain form binds something else".to_owned());
@@ -379,7 +443,7 @@ impl Half<'_> {
             let usual = self.of.binds.iter().find(|b| b.0 == self.stage).ok_or("its usual form is missing")?;
             let native = guarded(|| native(container))?;
             let translate = || if self.stage == Stage::Quad { emit::translate_quad_masked(container) } else { emit::translate(container) };
-            let bound = || emit::with_unknown_rows(self.stage != Stage::Mesh, || bound(true, translate));
+            let bound = || emit::with_exact_floats(exact(self.hash), || emit::with_unknown_rows(self.stage != Stage::Mesh, || bound(true, translate)));
             let host = handed::with(self.reads.to_vec(), || guarded(|| bound().map_err(|e| e.to_string())))?;
             if bindings::written(&host, &native, &[])? != usual.1 {
                 return Err("it binds something else than the usual form".to_owned());
@@ -837,19 +901,32 @@ fn make_of<C: AsRef<[u8]> + Sync>(
 mod tests {
     use super::*;
 
-    const CARD: Card = Card { nvidia: true, amd: false, rdna2: false, lean: false, water_fix: false, lanes: 32, rays: true };
+    const CARD: Card = Card { nvidia: true, amd: false, rdna2: false, going_on: false, lean: false, water_fix: false, lanes: 32, rays: true, tries: 0 };
     const AMDS: Card = Card { nvidia: false, amd: true, lanes: 64, ..CARD };
+
+    static HOST: Mutex<()> = Mutex::new(());
+
+    fn host() -> std::sync::MutexGuard<'static, ()> {
+        HOST.lock().unwrap_or_else(|e| e.into_inner())
+    }
 
     #[test]
     fn a_kind_of_card_is_one_word() {
-        let all = [CARD, AMDS, Card { rdna2: true, ..AMDS }, Card { rdna2: true, lean: true, ..AMDS }, Card { rdna2: true, water_fix: true, ..AMDS }, Card { nvidia: false, lanes: 16, ..CARD }];
+        let all = [CARD, AMDS, Card { rdna2: true, ..AMDS }, Card { rdna2: true, going_on: true, ..AMDS }, Card { rdna2: true, lean: true, ..AMDS }, Card { rdna2: true, water_fix: true, ..AMDS }, Card { nvidia: false, lanes: 16, ..CARD }];
         for card in all.into_iter().chain(all.map(|card| Card { rays: false, ..card })) {
             assert_eq!(card.to_string().parse(), Ok(card));
         }
         // (The name of the files that are there already.)
         assert_eq!((CARD.to_string(), Card { rays: false, ..CARD }.to_string()), ("nvidia-32".into(), "nvidia-32-without-rays".into()));
         assert_eq!("".parse::<Card>(), Err(()));
-        for no in ["matrox-32", "amd-64", "nvidia-32-rdna2", "amd-64-later-rdna2", "amd-64-later-lean", "nvidia-32-lean"] {
+        let tried = Card { tries: 3, rays: false, ..AMDS };
+        assert_eq!((tried.to_string(), tried.to_string().parse()), ("amd-64-later-try3-without-rays".into(), Ok(tried)));
+        let tried = Card { rdna2: true, going_on: true, tries: 1, ..AMDS };
+        assert_eq!((tried.to_string(), tried.to_string().parse()), ("amd-64-rdna2-going-on-try1".into(), Ok(tried)));
+        assert_eq!([None, Some(""), Some("0"), Some("exits"), Some(" exits ,other")].map(tries), [0, 0, 0, 1, 1]);
+        assert_eq!(tries(Some("all")).count_ones() as usize, emit::TRIES.len() + 1);
+        assert_eq!([Some("fog"), Some("exits,fog")].map(tries), [TRY_FOG, TRY_FOG | 1]);
+        for no in ["matrox-32", "amd-64", "nvidia-32-rdna2", "amd-64-later-rdna2", "amd-64-later-lean", "nvidia-32-lean", "nvidia-32-try1", "amd-64-later-try", "amd-64-later-going-on", "nvidia-32-going-on"] {
             assert_eq!(no.parse::<Card>(), Err(()), "{no}");
         }
         assert_eq!(Card { rdna2: true, rays: false, ..AMDS }.to_string(), "amd-64-rdna2-without-rays");
@@ -886,6 +963,7 @@ mod tests {
 
     #[test]
     fn what_is_no_program_is_missing_and_the_pack_is_still_made() {
+        let _host = host();
         let at = Folder::new("missing");
         let out = at.0.join("render.pack");
         let told = std::cell::Cell::new((0, 0));
@@ -1050,6 +1128,7 @@ mod tests {
 
     #[test]
     fn a_tabled_mismatch_falls_back_to_the_heap_form() {
+        let _host = host();
         set_card(CARD);
         let own = ours::of(0xf0c9_1b4d_2578_f5bf, HwStage::Cs).expect("material masks replacement");
         assert!(own.has_registers());
@@ -1075,5 +1154,22 @@ mod tests {
         // `put_own` must fall back to the heap-indexed form instead of dropping the shader.
         let (host, structures) = put_own(own, || Ok(empty()), || Ok(empty())).expect("falls back to heap-indexed form");
         assert!(structures.is_empty() && !host.dxil.is_empty());
+    }
+
+    /// The pass that gathers the light in fog, in all its forms but one, and that for the light of lamps where it is asked for: so an AMD card's pack
+    /// has them made again, and no other's.
+    #[test]
+    fn the_light_in_fog_counts_exactly_on_amds_cards_alone() {
+        let _host = host();
+        let fog: HashSet<u64> = EXACT.into_iter().chain(REFUSED).collect();
+        assert_eq!(fog.len(), 63);
+        let tried = Card { tries: TRY_FOG, ..AMDS };
+        for (card, are) in [(CARD, 0), (Card { tries: TRY_FOG, ..CARD }, 0), (Card { nvidia: false, ..CARD }, 0), (AMDS, 31), (Card { rdna2: true, ..AMDS }, 31), (Card { rdna2: true, going_on: true, ..AMDS }, 31), (Card { tries: 15, ..AMDS }, 31), (tried, 63)] {
+            set_card(card);
+            assert_eq!([exact, anew].map(|f| fog.iter().filter(|&&hash| f(hash)).count()), [are; 2], "{card}");
+            assert!(are == 0 || EXACT.into_iter().all(exact), "{card}");
+            assert!(![1, 0xc7fe_ccae_4e01_e454].into_iter().any(exact), "{card}");
+        }
+        set_card(CARD);
     }
 }

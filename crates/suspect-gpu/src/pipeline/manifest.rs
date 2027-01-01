@@ -632,19 +632,19 @@ fn identity_now(dir: &Path) -> [u8; IDENTITY] {
 /// (`host_uses_wave32`), the host's float lowering mode
 /// (`host_float_bits`), whether the host is NVIDIA's (`host_nvidia`)
 /// or AMD's (`host_amd`), whether it lacks inline ray queries (`host_ray_queries`),
-/// every switch a translation reads
+/// whether the programs are made with the trimmed forms (`lean`), every switch a translation reads
 /// (`suspect_shader::SWITCHES`) and the clean-up passes (`shader_opt`). This
 /// hashes the same settings, by the same accessors, the switches by name
 /// whatever their prefix, so none is left to [`blob_env`]. The translator
 /// itself is in [`Parts::set`].
 /// An input added to `build` is to be added here.
 fn translation_settings() -> [u8; 32] {
-    translation_settings_for(suspect_shader::emit::host_float_bits())
+    translation_settings_for(suspect_shader::emit::host_float_bits(), suspect_shader::emit::lean())
 }
 
-/// [`translation_settings`], with the host's float bits given so a test can
-/// prove they change the identity.
-fn translation_settings_for(float_bits: u32) -> [u8; 32] {
+/// [`translation_settings`], with the host's float bits and whether the programs are
+/// made with the trimmed forms given so a test can prove they change the identity.
+fn translation_settings_for(float_bits: u32, lean: bool) -> [u8; 32] {
     let mut hash = blake3::Hasher::new();
     hash.update(&suspect_shader::emit::loop_limit().to_le_bytes());
     // The view heap's limits follow from the host's regions, known once
@@ -656,6 +656,9 @@ fn translation_settings_for(float_bits: u32) -> [u8; 32] {
     // `SUSPECT_NATIVE_HOST_FLOAT`: the shader cache hashes it, so a warm entry made
     // under another mode must not be reused.
     hash.update(&float_bits.to_le_bytes());
+    // `SUSPECT_NATIVE_LEAN`: the shader cache hashes it too, so a warm entry made
+    // with the trimmed forms must not be reused without them.
+    hash.update(&[u8::from(lean)]);
     hash.update(&[u8::from(suspect_shader::emit::host_nvidia())]);
     hash.update(&[u8::from(suspect_shader::emit::host_amd())]);
     if !suspect_shader::emit::host_ray_queries() {
@@ -807,9 +810,18 @@ mod tests {
     fn a_host_float_mode_changes_the_translation_identity() {
         // `shader_cache::build` hashes the same bits; a warm entry made under
         // one mode must not be reused under another.
-        assert_ne!(translation_settings_for(0), translation_settings_for(1));
-        assert_ne!(translation_settings_for(1), translation_settings_for(0b111));
-        assert_eq!(translation_settings_for(0b101), translation_settings_for(0b101));
+        assert_ne!(translation_settings_for(0, false), translation_settings_for(1, false));
+        assert_ne!(translation_settings_for(1, false), translation_settings_for(0b111, false));
+        assert_eq!(translation_settings_for(0b101, false), translation_settings_for(0b101, false));
+    }
+
+    #[test]
+    fn a_lean_mode_changes_the_translation_identity() {
+        // `shader_cache::build` hashes `emit::lean`; a warm entry made with the
+        // trimmed forms must not be reused without them, or the other way round.
+        assert_ne!(translation_settings_for(0, false), translation_settings_for(0, true));
+        assert_ne!(translation_settings_for(0b101, false), translation_settings_for(0b101, true));
+        assert_eq!(translation_settings_for(0b101, true), translation_settings_for(0b101, true));
     }
 
     #[test]

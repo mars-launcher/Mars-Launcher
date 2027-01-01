@@ -103,9 +103,14 @@ fn kind_of(maker: u32, number: u32, device: &ID3D12Device, rays: bool) -> suspec
     let known = unsafe { device.CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS1, (&raw mut waves).cast(), size_of_val(&waves) as u32) }.is_ok();
     let amd = maker == 0x1002;
     let rdna2 = amd && suspect_pack::is_rdna2(number);
+    let going_on = rdna2 && std::env::var("SUSPECT_NATIVE_KILLS_GO_ON").is_ok_and(|on| on.trim() == "1");
+    // (`SUSPECT_NATIVE_AMD_FIXES=1`: what is a correction.)
+    let fixes = std::env::var("SUSPECT_NATIVE_AMD_FIXES").is_ok_and(|v| v.trim() == "1");
+    let tries = suspect_pack::tries(std::env::var("SUSPECT_NATIVE_RADEON_TRY").ok().as_deref()) | suspect_pack::tries(fixes.then_some("ballots"));
+    let tries = if amd { tries } else { 0 };
     let lean = rdna2 && std::env::var("SUSPECT_NATIVE_LEAN").is_ok_and(|value| value.trim() == "1");
     let water_fix = std::env::var("SUSPECT_NATIVE_WATER_RAY_FIX").is_ok_and(|value| value.trim() == "1");
-    suspect_pack::Card { nvidia: maker == 0x10de, amd, rdna2, lean, water_fix, lanes: if known { waves.WaveLaneCountMax } else { 32 }, rays }
+    suspect_pack::Card { nvidia: maker == 0x10de, amd, rdna2, going_on, lean, water_fix, lanes: if known { waves.WaveLaneCountMax } else { 32 }, rays, tries }
 }
 
 fn read(said: &str) -> Option<Result<String>> {
