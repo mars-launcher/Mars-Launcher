@@ -44,6 +44,7 @@ const BUILT_PATTERNS: &[(&str, &str)] =
 /// Documented names that are read nowhere in `crates/` or `apps/` and are meant to be. A name
 /// goes here only with its reason (for example "read by a launcher script only").
 const DOCUMENTED_NOT_IN_SOURCE: &[(&str, &str)] = &[
+    ("SUSPECT_NATIVE_AMD_DEPTH", "read by the native program alone (`native/crates/suspect-pc`)"),
     ("SUSPECT_NATIVE_ARES", "read by the native program alone (`native/crates/suspect-pc`)"),
     ("SUSPECT_NATIVE_ARES_BOUNCE", "read by the native program alone (`native/crates/suspect-pc`)"),
     ("SUSPECT_NATIVE_ARES_CONTACT", "read by the native program alone (`native/crates/suspect-pc`)"),
@@ -51,9 +52,11 @@ const DOCUMENTED_NOT_IN_SOURCE: &[(&str, &str)] = &[
     ("SUSPECT_NATIVE_ARES_WAVE32", "read by the native program alone (`native/crates/suspect-pc`)"),
     ("SUSPECT_NATIVE_DS_SPEAKER", "read by the native program alone (`native/crates/suspect-input`)"),
     ("SUSPECT_NATIVE_DS_SPEAKER_VOLUME", "read by the native program alone (`native/crates/suspect-input`)"),
+    ("SUSPECT_NATIVE_FSR_CLEAN", "read by the native program alone (`native/crates/suspect-pc`)"),
     ("SUSPECT_NATIVE_MODS_DIR", "read by the native program alone (`native/crates/suspect-pc`)"),
     ("SUSPECT_NATIVE_PC_CONTROLS", "read by the native program alone (`native/crates/suspect-input`)"),
     ("SUSPECT_NATIVE_QUEUED_FRAMES", "read by the native program alone (`native/crates/suspect-pc`)"),
+    ("SUSPECT_NATIVE_RADEON_SPARE", "read by the native program alone (`native/crates/suspect-pc`)"),
     ("SUSPECT_NATIVE_REFLECTION_CALM", "read by the native program alone (`native/crates/suspect-pc`)"),
 ];
 
