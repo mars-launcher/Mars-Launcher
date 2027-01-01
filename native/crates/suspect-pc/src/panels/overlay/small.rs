@@ -1,5 +1,6 @@
-//! The small panel, the FPS counter in a corner: a slab of dark glass with a mark down its left side, the frames a second large, and beside it, one
-//! under the other, how long a frame takes and the slowest hundredth of the last minute's. The mark is quiet while the game is smooth and turns
+//! The small panel, the FPS counter in a corner: a slab of dark glass with a line of ember along its top and a mark down its left side, the frames
+//! a second large, the small capitals of what it is stacked beside it with what is generated on top of it in ember, and after a hairline, one
+//! under the other, how long a frame takes and the slowest hundredth of the last minute's. The mark is ember while the game is smooth and turns
 //! amber or red when it is not. A number that changes moves nothing: each has the room of its longest.
 use windows_sys::Win32::Graphics::Gdi::*;
 
@@ -11,14 +12,14 @@ use crate::panels::theme as look;
 
 /// It is laid out for a screen so many lines high.
 const LINES: f32 = 941.0;
-const HIGH: f32 = 40.0;
+const HIGH: f32 = 44.0;
 /// The mark down the left side, how wide; the room at the two ends; how round the corners are.
 const MARK: f32 = 3.0;
-const PAD: f32 = 11.0;
-const ROUND: f32 = 7.0;
-/// How high the frame rate is, what stands beside it, and the two small lines.
+const PAD: f32 = 12.0;
+const ROUND: f32 = 8.0;
+/// How high the frame rate is, the small capitals beside it, and the two small lines after the hairline.
 const FIGURE: f32 = 27.0;
-const LABEL: f32 = 11.0;
+const LABEL: f32 = 9.5;
 const SMALL: f32 = 12.5;
 /// How strong the shade is if the player says nothing (`panel_opacity`, as [`super::Overlay`] hands it on), and how much of the game the
 /// border covers then and above that. A weaker shade has a weaker border.
@@ -75,9 +76,9 @@ impl Said {
         let (k, strength) = ((height as f32 / LINES).max(0.5) * scale, strength.clamp(0.0, 1.0));
         let high = (HIGH * k).ceil() as u32;
         let middle = high as f32 / 2.0;
-        // Where the large figure stands, and the two small lines beside it.
+        // Where the large figure stands, and the two lines of what is stacked beside it and of what stands after the hairline.
         let base = (middle + FIGURE * k * 0.3635).round() as i32;
-        let [upper, lower] = [-3.0, 11.0].map(|by| (middle + by * k).round() as i32);
+        let [upper, lower] = [-4.0, 12.0].map(|by| (middle + by * k).round() as i32);
         let mut drawn = Vec::new();
         let mut x = (MARK + PAD) * k;
         // One word with its left edge at `x`, on the line `line`; the room it has is that of `room`, if that is longer.
@@ -87,13 +88,15 @@ impl Said {
             drawn.push(([x.round() as i32 - mask.left, line - mask.line], mask, colour, size));
             wide
         };
-        x += word(&mut drawn, x, base, &self.rate, FIGURE, true, "000", theme::TEXT_MAIN) + 5.0 * k;
-        x += word(&mut drawn, x, base, "FPS", LABEL, false, "", theme::TEXT_THIRD);
+        // The frame rate, large; beside it, in small capitals, what it is, and under that what is generated on top of it, in ember.
+        x += word(&mut drawn, x, base, &self.rate, FIGURE, true, "000", theme::TEXT_MAIN) + 6.0 * k;
+        let beside = x;
+        let mut column = word(&mut drawn, beside, upper, "FPS", LABEL, false, "", theme::TEXT_THIRD);
         if let Some(shown) = &self.shown {
-            x += 11.0 * k;
-            x += word(&mut drawn, x, base, shown, SMALL, true, "000", theme::ACCENT) + 4.0 * k;
-            x += word(&mut drawn, x, base, "FG", LABEL, false, "", theme::ACCENT);
+            let wide = word(&mut drawn, beside, lower, shown, SMALL, true, "000", theme::ACCENT) + 4.0 * k;
+            column = column.max(wide + word(&mut drawn, beside + wide, lower, "FG", LABEL, false, "", theme::ACCENT));
         }
+        x = beside + column;
         let mut rule = None;
         if self.time.is_some() || self.low.is_some() {
             x += 10.0 * k;
@@ -116,7 +119,7 @@ impl Said {
             laid.fill([rule, (high as f32 * 0.22).round() as u32], [rule + 1, (high as f32 * 0.78).round() as u32], theme::TEXT_MAIN, 0.20);
         }
         let mark = match self.mood {
-            Mood::Smooth => theme::TEXT_THIRD,
+            Mood::Smooth => theme::ACCENT,
             Mood::Slow => theme::WARNING,
             Mood::VerySlow => theme::ERROR,
         };
@@ -173,8 +176,21 @@ impl Laid {
         }
     }
 
+    /// A colour laid over what is already there, by so much of all: what was under it stays by the rest. (For the line of ember along the top.)
+    fn over(&mut self, [x0, y0]: [u32; 2], [x1, y1]: [u32; 2], [r, g, b]: Colour, covers: f32) {
+        let [w, h] = self.size;
+        for y in y0.min(h)..y1.min(h) {
+            for x in x0.min(w)..x1.min(w) {
+                let texel = &mut self.texels[(y * w + x) as usize];
+                for (old, new) in texel.iter_mut().zip([r, g, b, 255]) {
+                    *old = (f32::from(new) * covers + f32::from(*old) * (1.0 - covers)).round() as u8;
+                }
+            }
+        }
+    }
+
     /// Lays the glass under it all: a slab with round corners, filled with the shade in the colours of its corners, a faint border along its
-    /// edge. Outside of it there is nothing.
+    /// edge and a line of ember just inside its top. Outside of it there is nothing.
     fn glass(&mut self, strength: f32, colours: &[Colour; 4], round: f32) {
         let [w, h] = self.size;
         let (across, down) = (w as f32, h as f32);
@@ -210,6 +226,11 @@ impl Laid {
                 top + (bottom - top) * fy
             });
             under(texel, shade, strength * inside);
+        }
+        // (The horizon: a line of ember along the top, just inside the border, between the two corners.)
+        let corner = round.ceil() as u32;
+        if strength > 0.0 && h > 2 && w > corner * 2 {
+            self.over([corner, 1], [w - corner, 2], look::rgb(look::GLASS_BORDER_LIGHT), look::part(look::GLASS_BORDER_LIGHT_COVERS) * edge);
         }
     }
 }
@@ -333,6 +354,13 @@ mod tests {
     fn the_mark_turns_when_the_game_is_not_smooth() {
         // (59, 40 and 25 pictures a second, and no number yet.)
         assert_eq!([Some(17.0), Some(25.0), Some(40.0), None].map(Mood::of), [Mood::Smooth, Mood::Slow, Mood::VerySlow, Mood::Smooth]);
+        // The mark down the side is ember while it is smooth, amber below 50 a second and red below 30.
+        let mut pen = Pen::new().unwrap();
+        let mark = |frame: f32| {
+            let (size, texels) = Said::of(Some(frame), None, None, true).paint(&mut pen, 1080, 1.0, 0.45, &[[0; 3]; 4]);
+            texels[(size[1] / 2 * size[0] + 1) as usize] & 0x00ff_ffff
+        };
+        assert_eq!([17.0, 25.0, 40.0].map(mark), [theme::ACCENT, theme::WARNING, theme::ERROR].map(|c| u32::from_be_bytes([0, c[0], c[1], c[2]])));
     }
 
     #[test]
@@ -340,21 +368,28 @@ mod tests {
         let said = Said::of(Some(16.7), Some(20.0), None, true);
         let mut pen = Pen::new().unwrap();
         let ([w, h], texels) = said.paint(&mut pen, 1080, 1.0, 0.45, &[[0; 3]; 4]);
-        assert_eq!((h, texels.len()), (46, (w * h) as usize));
+        assert_eq!((h, texels.len()), (51, (w * h) as usize));
         let at = |x: u32, y: u32| texels[(y * w + x) as usize];
         // It is a slab: nothing in its corners, the shade inside of it, and a border along its edge that covers more than the shade.
         assert_eq!([at(0, 0), at(w - 1, 0), at(0, h - 1), at(w - 1, h - 1)], [0; 4]);
         assert_eq!(at(6, h / 2), 115 << 24, "black, multiplied by how much it covers");
         assert!(at(w / 2, 0) >> 24 > 115 && at(w / 2, h - 1) >> 24 > 115, "{:08x}", at(w / 2, 0));
+        // Just inside the top, a line of ember: redder than it is green, greener than it is blue, and brighter than the shade.
+        let horizon = at(w / 2, 1);
+        let [r, g, b, a] = [horizon >> 16 & 255, horizon >> 8 & 255, horizon & 255, horizon >> 24];
+        assert!(a > 115 && r > g && g > b, "the horizon: {horizon:08x}");
+        // The mark down the left side is ember while the game is smooth.
+        let ember = 0xff00_0000 | u32::from_be_bytes([0, theme::ACCENT[0], theme::ACCENT[1], theme::ACCENT[2]]);
+        assert_eq!(at(1, h / 2), ember, "the mark is ember while smooth");
         let white = 0xff00_0000 | u32::from_be_bytes([0, theme::TEXT_MAIN[0], theme::TEXT_MAIN[1], theme::TEXT_MAIN[2]]);
         assert!(texels.iter().filter(|&&t| t == white).count() > 50, "the figures are white");
         // Every colour is multiplied by how much its texel covers.
         assert!(texels.iter().all(|t| [16, 8, 0].iter().all(|shift| t >> shift & 255 <= t >> 24)));
         let (large, _) = said.paint(&mut pen, 1080, 2.0, 0.45, &[[0; 3]; 4]);
-        assert_eq!(large[1], 92, "{large:?}");
-        // Without a shade there is no border either: the words alone.
+        assert_eq!(large[1], 101, "{large:?}");
+        // Without a shade there is no border or horizon either: the words alone.
         let (_, bare) = said.paint(&mut pen, 1080, 1.0, 0.0, &[[0; 3]; 4]);
-        assert_eq!((bare[(w / 2) as usize], bare[(h / 2 * w + 6) as usize]), (0, 0));
+        assert_eq!((bare[(w / 2) as usize], bare[(w / 2 + w) as usize], bare[(h / 2 * w + 6) as usize]), (0, 0, 0));
     }
 
     #[test]
@@ -365,9 +400,13 @@ mod tests {
         assert_eq!(size(9.0, 9.9, None), size(14.1, 25.0, None));
         assert_eq!(size(9.0, 9.9, Some(222)), size(14.1, 25.0, Some(71)));
         assert!(size(9.0, 9.9, Some(222))[0] > size(9.0, 9.9, None)[0]);
-        // What is generated is told from what the engine draws by its colour.
+        // What is generated is told from what the engine draws by its colour. (The mark down the side is ember too, while smooth.)
         let accent = 0xff00_0000 | u32::from_be_bytes([0, theme::ACCENT[0], theme::ACCENT[1], theme::ACCENT[2]]);
-        let mut count = |shown| Said::of(Some(16.7), None, shown, true).paint(&mut pen, 1080, 1.0, 0.45, &[[0; 3]; 4]).1.iter().filter(|&&t| t == accent).count();
+        let mut count = |shown| {
+            let (size, texels) = Said::of(Some(16.7), None, shown, true).paint(&mut pen, 1080, 1.0, 0.45, &[[0; 3]; 4]);
+            let mark = (MARK * (1080.0 / LINES)).round().max(2.0) as u32 + 2;
+            texels.iter().enumerate().filter(|&(i, &t)| i as u32 % size[0] >= mark && t == accent).count()
+        };
         assert!(count(Some(118)) > 20 && count(None) == 0, "{} {}", count(Some(118)), count(None));
     }
 }
