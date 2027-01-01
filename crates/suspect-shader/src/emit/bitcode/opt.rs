@@ -747,6 +747,73 @@ impl Module {
         if plain && self.branch_on_plain_conditions() && passes & DEAD != 0 {
             self.optimise_in(DEAD, wave32);
         }
+        if amd && crate::emit::radeon_tries(crate::emit::TRY_BALLOTS) && crate::emit::lower::host_uses_wave64() {
+            self.look_at_both_ballot_words();
+        }
+    }
+
+    /// A console program of 32 lanes takes the first lane that is there from the first word of a
+    /// ballot alone. AMD's driver may run it with 64 (a pixel program cannot ask for a width): once
+    /// the first 32 lanes are gone there is no such bit, the lane read is none, and what is drawn
+    /// is black in blocks. So where only that bit is taken of a ballot and nobody reads its second
+    /// word, that one is looked at where the first has none. With neither it is -1 as before.
+    /// (pyrodonkey/Hustler-AMD 3f038a6; there an empty ballot gave 31.) Says whether any was.
+    fn look_at_both_ballot_words(&mut self) -> bool {
+        let mut readers: FxHashMap<u32, Vec<u32>> = FxHashMap::default();
+        for &i in self.blocks.iter().flat_map(|b| b.phis.iter().chain(&b.body)) {
+            for_each_operand(&self.insts[i as usize].op, |v| {
+                if let V::Inst(of) = v {
+                    readers.entry(of).or_default().push(i);
+                }
+            });
+        }
+        // The first bit's place in a first word, by the instruction that asks for it.
+        let mut found: FxHashMap<u32, (V, V)> = FxHashMap::default();
+        for &word in self.blocks.iter().flat_map(|b| &b.body) {
+            let Op::Extract(ballot @ V::Inst(at), 0) = self.insts[word as usize].op else { continue };
+            let Some(&[bit]) = readers.get(&word).map(Vec::as_slice) else { continue };
+            let calls = |i: u32, name: &str| matches!(&self.insts[i as usize].op, Op::Call(f, args)
+                if self.funcs[*f as usize].name == name && (i == at || self.int_k(args[0]) == Some((32, 32))));
+            if calls(at, "dx.op.waveActiveBallot")
+                && calls(bit, "dx.op.unaryBits.i32")
+                && !readers[&at].iter().any(|&i| matches!(self.insts[i as usize].op, Op::Extract(_, 1)))
+            {
+                found.insert(bit, (ballot, V::Inst(word)));
+            }
+        }
+        if found.is_empty() {
+            return false;
+        }
+        let (i1t, i32t, zero, n32) = (self.int(1), self.int(32), self.i32(0), self.i32(32));
+        for b in 0..self.blocks.len() {
+            if !self.blocks[b].body.iter().any(|i| found.contains_key(i)) {
+                continue;
+            }
+            let old = std::mem::take(&mut self.blocks[b].body);
+            let mut body = Vec::with_capacity(old.len() + 7);
+            for i in old {
+                if let Some(&(ballot, word)) = found.get(&i) {
+                    let Op::Call(f, args) = self.insts[i as usize].op.clone() else { unreachable!("found by its call") };
+                    let mut new = |ty, op| {
+                        let at = self.insts.len() as u32;
+                        self.insts.push(Inst { ty, op });
+                        body.push(at);
+                        V::Inst(at)
+                    };
+                    let second = new(i32t, Op::Extract(ballot, 1));
+                    let low = new(i32t, Op::Call(f, vec![args[0], word]));
+                    let high = new(i32t, Op::Call(f, vec![args[0], second]));
+                    let high = new(i32t, Op::Bin(Bin::Add, high, n32));
+                    let in_high = new(i1t, Op::Cmp(pred::NE, second, zero));
+                    let high = new(i32t, Op::Select(in_high, high, low));
+                    let in_low = new(i1t, Op::Cmp(pred::NE, word, zero));
+                    self.insts[i as usize].op = Op::Select(in_low, low, high);
+                }
+                body.push(i);
+            }
+            self.blocks[b].body = body;
+        }
+        true
     }
 
     /// Exchanges the targets of a branch on a negated condition, once per negation, and says
@@ -3899,6 +3966,55 @@ mod tests {
         for flag in [DEAD, FOLD, FIRST, 0] {
             let mut m = build_random_module(7);
             m.optimise(flag);
+            m.write();
+        }
+    }
+
+    #[test]
+    fn the_first_lane_is_looked_for_in_both_words_of_a_ballot() {
+        // `alone`: nobody reads the second word yet.
+        for alone in [true, false] {
+            let Kit { mut m, b, writes, .. } = kit();
+            let i32t = m.int(32);
+            let four = m.named_struct("dx.types.fouri32", vec![i32t; 4]);
+            let yes = m.bool(true);
+            let call = |m: &mut Module, name: &str, ret: Ty, opcode: u32, x: V| {
+                let params = vec![i32t, m.type_of(x)];
+                let fty = m.func_ty(ret, params);
+                m.ptr(fty);
+                let f = m.function(name, fty, Some(Attr::NoUnwind), false);
+                let opcode = m.i32(opcode);
+                m.call(b, f, vec![opcode, x])
+            };
+            let ballot = call(&mut m, "dx.op.waveActiveBallot", four, 116, yes);
+            let first = m.extract(b, ballot, 0);
+            let other = if alone { first } else { m.extract(b, ballot, 1) };
+            let bit = call(&mut m, "dx.op.unaryBits.i32", i32t, 32, first);
+            m.call(b, writes, vec![bit, if alone { bit } else { other }]);
+            m.terminate(b, Term::Ret);
+            assert_eq!(m.look_at_both_ballot_words(), alone);
+            let V::Inst(at) = bit else { unreachable!() };
+            // What the program reads now, for a ballot of these two words.
+            let value = |words: [u32; 2]| {
+                fn of(m: &Module, v: V, words: [u32; 2]) -> u32 {
+                    let V::Inst(i) = v else { return m.int_k(v).expect("a constant").1 as u32 };
+                    match &m.insts[i as usize].op {
+                        &Op::Extract(_, k) => words[k as usize],
+                        Op::Call(_, args) => match of(m, args[1], words) {
+                            0 => u32::MAX,
+                            word => word.trailing_zeros(),
+                        },
+                        &Op::Bin(Bin::Add, a, b) => of(m, a, words).wrapping_add(of(m, b, words)),
+                        &Op::Cmp(p, a, b) if p == pred::NE => u32::from(of(m, a, words) != of(m, b, words)),
+                        &Op::Select(c, a, b) => of(m, if of(m, c, words) != 0 { a } else { b }, words),
+                        op => panic!("{op:?}"),
+                    }
+                }
+                of(&m, V::Inst(at), words)
+            };
+            let none = u32::MAX;
+            let want = if alone { [3, 32, 63, none] } else { [3, none, none, none] };
+            assert_eq!([[8, 1], [0, 1], [0, 1 << 31], [0, 0]].map(value), want, "alone: {alone}");
             m.write();
         }
     }

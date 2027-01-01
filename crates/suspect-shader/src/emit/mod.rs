@@ -284,6 +284,19 @@ thread_local! {
     pub(crate) static TEST_FAST_FP: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
+thread_local! {
+    static EXACT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` with (`on`) floats worked out as the title has them, without what [`fast_fp`] does. For the programs the caller names (the maker
+/// of the pack), so that every other program is lowered as before.
+pub fn with_exact_floats<R>(on: bool, f: impl FnOnce() -> R) -> R {
+    let was = EXACT.replace(on || EXACT.get());
+    let r = f();
+    EXACT.set(was);
+    r
+}
+
 /// `SUSPECT_NATIVE_FAST_FP` (on; `0` or `off` turns it off, [`on_by_default`]): the fast float
 /// lowering. LLVM `fast` flags on 32-bit float sums, differences, products and quotients
 /// outside the strict cone (`bitcode/fastfp.rs`: position, depth, layer and viewport
@@ -295,6 +308,9 @@ thread_local! {
 /// every translation is as it was before the switch. Part of the translation: the shader
 /// cache keys on it ([`crate::SWITCHES`]).
 pub(crate) fn fast_fp() -> bool {
+    if EXACT.get() {
+        return false;
+    }
     #[cfg(test)]
     if let Some(on) = TEST_FAST_FP.get() {
         return on;
@@ -356,7 +372,15 @@ pub fn lean() -> bool {
 pub enum Radeon {
     /// The RX 6000 cards.
     Rdna2,
+    /// The same with every lane going on past a kill, as on the later ones: on trial.
+    Rdna2GoingOn,
     Later,
+}
+
+impl Radeon {
+    pub(crate) fn is_rdna2(self) -> bool {
+        self != Self::Later
+    }
 }
 
 static RADEON: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
@@ -377,6 +401,7 @@ pub fn set_radeon(card: Option<Radeon>) {
         None => 0,
         Some(Radeon::Rdna2) => 1,
         Some(Radeon::Later) => 2,
+        Some(Radeon::Rdna2GoingOn) => 3,
     };
     RADEON.store(word, std::sync::atomic::Ordering::Relaxed);
 }
@@ -395,8 +420,42 @@ pub(crate) fn radeon() -> Option<Radeon> {
     match RADEON.load(std::sync::atomic::Ordering::Relaxed) {
         0 => None,
         1 => Some(Radeon::Rdna2),
+        3 => Some(Radeon::Rdna2GoingOn),
         _ => Some(Radeon::Later),
     }
+}
+
+/// What [`set_radeon_tries`] can ask for: a loop's count of iterations stands in the test the loop is left by (`lower::guard_exits`).
+pub const TRY_EXITS: u8 = 1;
+/// A first-lane read of a value every lane holds stays in the program (`v_readfirstlane_b32` in `lower`).
+pub const TRY_LANES: u8 = 2;
+/// [`fast_fp`] without what a NaN or an infinity breaks (`bitcode::fastfp`): for black patches in shadows, not for speed.
+pub const TRY_NUMBERS: u8 = 4;
+/// The first lane of a wave of 64 is looked for in both words of a ballot (`bitcode::opt`, `look_at_both_ballot_words`).
+pub const TRY_BALLOTS: u8 = 8;
+/// The names of the [`set_radeon_tries`], as a player writes them, in the order of their bits.
+pub const TRIES: &[&str] = &["exits", "lanes", "numbers", "ballots"];
+
+static TRIED: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// For the programs of the native renderer's pack on an AMD card, beside [`set_radeon`]: what is to be measured there before it is for all
+/// (`SUSPECT_NATIVE_RADEON_TRY`). The picture is the same with and without. On no other card any of it is done.
+pub fn set_radeon_tries(tries: u8) {
+    TRIED.store(tries, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The tries on this thread, over [`set_radeon_tries`] (tests).
+    pub(crate) static TEST_TRIES: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+}
+
+pub(crate) fn radeon_tries(which: u8) -> bool {
+    #[cfg(test)]
+    if TEST_TRIES.get() & which != 0 {
+        return radeon().is_some();
+    }
+    radeon().is_some() && TRIED.load(std::sync::atomic::Ordering::Relaxed) & which != 0
 }
 
 thread_local! {
@@ -977,8 +1036,9 @@ pub fn differs_by_diagnostics(container: &[u8]) -> bool {
 /// leaving at the kill ([`structure::without_live_quads`]), as before they went on.
 ///
 /// On an AMD card ([`set_radeon`]) no lane asks its quad: with that form its driver lost the card seconds into the world. Every lane goes on
-/// past the kill there and is left out where the program writes, so its neighbours keep what they sample with; on RX 6000 cards, where nobody
-/// has tried that, the killed ones leave at the kill, and so do those of one program ([`TEXTURED_EIGHT`]) on the later ones.
+/// past the kill there and is left out where the program writes, so its neighbours keep what they sample with; on RX 6000 cards
+/// the killed ones leave at the kill unless the player asks otherwise ([`Radeon::Rdna2GoingOn`]): their neighbours then read textures at a wrong
+/// level, thin stepped lines above trees. So do those of one program ([`TEXTURED_EIGHT`]) on the later ones.
 fn translate_built(c: &Container, native: &NativeProgram, p: &ir::Program) -> Result<HostShader, ShaderError> {
     FELL_BACK.with(|f| f.set(None));
     if native.stage != HwStage::Ps {
@@ -987,8 +1047,8 @@ fn translate_built(c: &Container, native: &NativeProgram, p: &ir::Program) -> Re
     }
     let translated = || match radeon() {
         Some(Radeon::Rdna2) => structure::without_live_quads(|| translate_structured(c, native, p)),
-        Some(Radeon::Later) if by_hash::hash(c) == TEXTURED_EIGHT => structure::without_live_quads(|| translate_structured(c, native, p)),
-        Some(Radeon::Later) => lower::with_kills_going_on(|| translate_structured(c, native, p)),
+        Some(Radeon::Later | Radeon::Rdna2GoingOn) if by_hash::hash(c) == TEXTURED_EIGHT => structure::without_live_quads(|| translate_structured(c, native, p)),
+        Some(Radeon::Later | Radeon::Rdna2GoingOn) => lower::with_kills_going_on(|| translate_structured(c, native, p)),
         None => translate_structured(c, native, p),
     };
     match translated() {

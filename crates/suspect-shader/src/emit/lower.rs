@@ -893,6 +893,10 @@ struct Lower<'a> {
     /// Loop headers' iteration counters (see [`LOOP_LIMIT`]): the phi by
     /// IR block, and its incoming (value, DXIL block) pairs.
     counters: HashMap<usize, (V, Vec<(V, usize)>)>,
+    /// The loops left at each block's test when their count is up ([`guard_exits`]), and the
+    /// counts made there, by header. None but on an AMD card asked for it (`super::TRY_EXITS`).
+    folds: HashMap<usize, Vec<(usize, usize)>>,
+    fold_next: HashMap<usize, V>,
     /// The block a loop stopped by [`LOOP_LIMIT`] leaves the program from.
     abort: Option<usize>,
     /// What is overridden for this one program ([`super::by_hash`]).
@@ -1264,6 +1268,96 @@ pub(super) fn own_loop_tests(st: &Structured) -> Option<Vec<bool>> {
         tests[d] = again && rejoin;
     }
     Some(tests)
+}
+
+fn is_end_exit(st: &Structured, mut b: usize) -> bool {
+    for _ in 0..4 {
+        match st.exits[b] {
+            LaneExit::End => return true,
+            LaneExit::Jump(t) => b = t,
+            _ => return false,
+        }
+    }
+    matches!(st.exits[b], LaneExit::End)
+}
+
+/// Per block with a test one or more of the loops `headers` are left by: those loops whose count of iterations that test can carry, each with
+/// its way out. A latch that jumps back needs no way out of its own then, into a block that ends the program: with that second one AMD's
+/// compiler keeps masks and registers for a loop of two exits. As Suspect Classic has it.
+pub(super) fn guard_exits(st: &Structured, rpo: &[usize], headers: &[usize]) -> HashMap<usize, Vec<(usize, usize)>> {
+    let n = st.exits.len();
+    let succ = |b: usize| -> Vec<usize> {
+        match st.exits[b] {
+            LaneExit::Jump(t) => vec![t],
+            LaneExit::Branch { taken, not_taken, .. } => vec![taken, not_taken],
+            LaneExit::End | LaneExit::Indirect => Vec::new(),
+        }
+    };
+    let mut preds = vec![Vec::new(); n];
+    for b in (0..n).filter(|&b| rpo[b] != usize::MAX) {
+        for t in succ(b) {
+            preds[t].push(b);
+        }
+    }
+    let mut found: HashMap<usize, Vec<(usize, usize)>> = HashMap::default();
+    for &h in headers {
+        let back_edges: Vec<usize> = preds[h].iter().copied().filter(|&q| rpo[h] <= rpo[q]).collect();
+        let latches: Vec<usize> =
+            back_edges.iter().copied().filter(|&q| matches!(st.exits[q], LaneExit::Jump(t) if t == h)).collect();
+        if latches.is_empty() {
+            continue;
+        }
+        let mut body = vec![false; n];
+        body[h] = true;
+        let mut stack = back_edges.clone();
+        while let Some(b) = stack.pop() {
+            if !body[b] {
+                body[b] = true;
+                stack.extend(preds[b].iter().copied());
+            }
+        }
+        let entered_once = (0..n).all(|b| !body[b] || b == h || preds[b].iter().all(|&q| body[q]));
+        let ends = (0..n).any(|b| body[b] && matches!(st.exits[b], LaneExit::End | LaneExit::Indirect));
+        if !entered_once || ends {
+            continue;
+        }
+        let mut leaving: Vec<(usize, usize)> = (0..n)
+            .filter(|&b| body[b])
+            .flat_map(|b| succ(b).into_iter().filter(|&t| !body[t]).map(move |t| (b, t)))
+            .filter(|&(test, _)| {
+                matches!(st.exits[test], LaneExit::Branch { taken, not_taken, .. }
+                    if [taken, not_taken].iter().all(|&t| rpo[test] < rpo[t]))
+            })
+            .collect();
+        leaving.sort_by_key(|&(test, out)| (is_end_exit(st, out), test != h, rpo[test]));
+        let cuts_every_latch = |tests: &[usize]| {
+            let mut seen = vec![false; n];
+            let mut stack = if tests.contains(&h) { Vec::new() } else { vec![h] };
+            while let Some(b) = stack.pop() {
+                if body[b] && !tests.contains(&b) && !seen[b] {
+                    seen[b] = true;
+                    stack.extend(succ(b));
+                }
+            }
+            latches.iter().all(|&l| !seen[l])
+        };
+        leaving.retain(|&(test, out)| {
+            found.get(&test).is_none_or(|prev| prev.iter().all(|&(_, po)| po == out))
+        });
+        let tests: Vec<usize> = leaving.iter().map(|&(test, _)| test).collect();
+        if let Some(&(test, out)) = leaving
+            .iter()
+            .find(|&&(test, _)| !found.contains_key(&test) && cuts_every_latch(&[test]))
+            .or_else(|| leaving.iter().find(|&&(test, _)| cuts_every_latch(&[test])))
+        {
+            found.entry(test).or_default().push((h, out));
+        } else if !tests.is_empty() && cuts_every_latch(&tests) {
+            for (test, out) in leaving {
+                found.entry(test).or_default().push((h, out));
+            }
+        }
+    }
+    found
 }
 
 /// The first-lane reads by which the lanes of a loop take turns (one descriptor a round):
@@ -3646,6 +3740,8 @@ impl<'a> Lower<'a> {
             section_out: HashSet::new(),
             code_table: None,
             counters: HashMap::new(),
+            folds: HashMap::new(),
+            fold_next: HashMap::new(),
             abort: None,
             rules: super::by_hash::current(),
             meets: Vec::new(),
@@ -4290,6 +4386,11 @@ impl<'a> Lower<'a> {
                 self.counters.insert(b, (phi, Vec::new()));
             }
         }
+        if super::radeon_tries(super::TRY_EXITS) && !super::loop_report() {
+            let mut headers: Vec<usize> = self.counters.keys().copied().collect();
+            headers.sort_unstable_by_key(|&h| std::cmp::Reverse(self.rpo[h]));
+            self.folds = guard_exits(self.x.st, &self.rpo, &headers);
+        }
         if !self.left.is_empty() {
             // the innermost region around each block is that of the branch lowered last
             // (every region lies behind its branch, `ir::unfit`)
@@ -4354,6 +4455,11 @@ impl<'a> Lower<'a> {
                     self.free_phis.push((v, b, i));
                     self.free.insert(phi.value, v);
                 }
+            }
+            if self.folds.values().flatten().any(|&(h, _)| h == b) {
+                let one = self.s.m.i32(1);
+                let next = self.s.m.bin(self.cur, Bin::Add, self.counters[&b].0, one);
+                self.fold_next.insert(b, next);
             }
             if self.lds_meet.as_ref().is_some_and(|(_, meet)| meet[b].start) {
                 let left = self.lds_left.start.get(b).copied().unwrap_or(false);
@@ -12745,6 +12851,12 @@ impl<'a> Lower<'a> {
                     // Every lane of the console wave holds the same there (`alike`), inside
                     // EXEC or not: the first lane's value is this lane's own. No other lane
                     // is asked, so it does not matter which lanes the host runs together.
+                    if super::radeon_tries(super::TRY_LANES) {
+                        // (AMD's compiler takes it for different in each lane if not told so.)
+                        let (first, _) = self.first_lane(a, None);
+                        let own = self.helper_reads_own(a, first);
+                        return int(self, own);
+                    }
                     return int(self, a);
                 }
                 let (mine, any) = self.first_lane(a, guard);
@@ -16308,6 +16420,7 @@ impl<'a> Lower<'a> {
             let kill = self.s.m.bin(c, Bin::Xor, g, t);
             self.s
                 .op(c, "discard", Attr::NoUnwind, self.s.t.void, 82, &[kill]);
+            self.s.kills = true;
         }
         if mesh && e.target == Target::Primitive {
             return self.emit_indices(e, guard);
@@ -16624,6 +16737,11 @@ impl<'a> Lower<'a> {
             .last()
             .map_or(self.x.p.blocks[b].offset, |i| i.machine.offset);
         let term = match self.x.st.exits[b] {
+            LaneExit::Jump(t) if self.fold_next.contains_key(&t) && self.rpo[t] <= self.rpo[b] => {
+                let next = self.fold_next[&t];
+                self.counters.get_mut(&t).expect("header").1.push((next, self.cur));
+                Term::Br(self.block[t].expect("reachable"))
+            }
             LaneExit::Jump(t) if self.counters.contains_key(&t) && self.rpo[t] <= self.rpo[b] => {
                 let ok = self.count_iteration(t, pred::IULT);
                 let abort = self.abort_block();
@@ -16733,6 +16851,10 @@ impl<'a> Lower<'a> {
                 } else {
                     cond
                 };
+                let mut cond = cond;
+                for (h, out) in self.folds.get(&b).cloned().unwrap_or_default() {
+                    cond = self.fold_guard(h, cond, out == taken);
+                }
                 // Critical edges get a block of their own, so loops have
                 // dedicated exits and preheaders as DXC emits them.
                 let (t, f) = (self.edge(b, taken), self.edge(b, not_taken));
@@ -16755,6 +16877,7 @@ impl<'a> Lower<'a> {
                     let t = self.s.m.bool(true);
                     self.s
                         .op(self.cur, "discard", Attr::NoUnwind, self.s.t.void, 82, &[t]);
+                    self.s.kills = true;
                 }
                 Term::Ret
             }
@@ -16786,24 +16909,7 @@ impl<'a> Lower<'a> {
         let (phi, _) = self.counters[&to];
         let one = self.s.m.i32(1);
         let next = self.s.m.bin(c, Bin::Add, phi, one);
-        // Per stage unless the switch names one: a loop that never meets its
-        // exit (a count read from a buffer the host has not got yet, say)
-        // runs to the limit in every lane. A million iterations a pixel
-        // hung the GPU for seconds a draw until Windows reset it
-        // (PS_Textured_Eight).
-        // shortcut: a pixel loop past 128 iterations, a vertex or mesh loop
-        // past 256 or a compute loop past 4,096 is cut short. (They were
-        // 1,024, 4,096 and 65,536: the opening cutscene then lost the card
-        // 14-25 frames in, in a minimap or shadow mesh draw; with every
-        // loop cut at 64 it ran 90 frames. Raise them again once shaders
-        // stop reading data that is not there yet.)
-        let limit = match super::loop_limit() {
-            LOOP_LIMIT if self.s.pixel => 1 << 7,
-            LOOP_LIMIT if self.s.mesh.is_some() || self.s.threads.is_none() => 1 << 8,
-            LOOP_LIMIT => 1 << 12,
-            named => named,
-        };
-        let limit = self.s.m.i32(limit);
+        let limit = self.iteration_limit();
         let over = self.s.m.cmp(c, p, next, limit);
         if super::loop_report() {
             // The loop report: the lanes the limit stops here say which
@@ -16821,6 +16927,35 @@ impl<'a> Lower<'a> {
             .1
             .push((next, self.cur));
         over
+    }
+
+    /// `cond` of a test with the count of loop `h` in it ([`guard_exits`]): at the limit the lane
+    /// takes the way out, which is where it goes when the test holds or (`leave_taken` false) not.
+    fn fold_guard(&mut self, h: usize, cond: V, leave_taken: bool) -> V {
+        let (next, limit) = (self.fold_next[&h], self.iteration_limit());
+        let over = self.s.m.cmp(self.cur, if leave_taken { pred::IUGE } else { pred::IULT }, next, limit);
+        self.s.m.bin(self.cur, if leave_taken { Bin::Or } else { Bin::And }, cond, over)
+    }
+
+    fn iteration_limit(&mut self) -> V {
+        // Per stage unless the switch names one: a loop that never meets its
+        // exit (a count read from a buffer the host has not got yet, say)
+        // runs to the limit in every lane. A million iterations a pixel
+        // hung the GPU for seconds a draw until Windows reset it
+        // (PS_Textured_Eight).
+        // shortcut: a pixel loop past 128 iterations, a vertex or mesh loop
+        // past 256 or a compute loop past 4,096 is cut short. (They were
+        // 1,024, 4,096 and 65,536: the opening cutscene then lost the card
+        // 14-25 frames in, in a minimap or shadow mesh draw; with every
+        // loop cut at 64 it ran 90 frames. Raise them again once shaders
+        // stop reading data that is not there yet.)
+        let limit = match super::loop_limit() {
+            LOOP_LIMIT if self.s.pixel => 1 << 7,
+            LOOP_LIMIT if self.s.mesh.is_some() || self.s.threads.is_none() => 1 << 8,
+            LOOP_LIMIT => 1 << 12,
+            named => named,
+        };
+        self.s.m.i32(limit)
     }
 
     /// The block a lane stopped by [`LOOP_LIMIT`] leaves through.
@@ -16901,6 +17036,8 @@ impl<'a> Lower<'a> {
                 }
                 let mut k = Vec::new();
                 let way = self.ways.get(q).copied().flatten().is_some_and(|w| w.to == b);
+                // (nor of a lane whose count was up there)
+                let counted_out = self.folds.get(&q).is_some_and(|v| v.iter().any(|&(_, out)| out == b));
                 // Forward edges out of a block that is no loop's latch.
                 if let LaneExit::Branch {
                     when,
@@ -16912,6 +17049,7 @@ impl<'a> Lower<'a> {
                     && self.rpo[not_taken] > self.rpo[q]
                     && !st.wide.contains(&q)
                     && !way
+                    && !counted_out
                 {
                     k.clone_from(&known);
                     k.push((when, taken == b));
