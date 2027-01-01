@@ -990,6 +990,7 @@ extern "system" fn frame_ends() -> u64 {
             s.sheets.lock().unwrap_or_else(|e| e.into_inner()).frame(r);
         });
         s.r.frame();
+        super::dlss::frame();
         super::frames::ends(s.r.counts.draws.load(Relaxed));
         super::governor::frame(super::recorder::estimate::auto_target());
         super::lead::ended();

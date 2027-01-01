@@ -297,6 +297,13 @@ fn leave(feature: Option<Feature>) {
     }
 }
 
+/// A frame ended: what was left long ago goes, whoever makes the pictures now. (Only the next one of its own kind did that before, so whoever
+/// went from one maker's to the other's kept both on the card.)
+pub(super) fn frame() {
+    held(&LEFT_FSR).retain(|(since, _)| since.elapsed() < GONE);
+    fsr::clean::frame();
+}
+
 /// Lets go of features left long ago. The library is ours meanwhile.
 fn sweep(ngx: &Ngx) {
     held(&LEFT).retain(|&(since, handle, params)| {
@@ -605,11 +612,19 @@ unsafe fn evaluate(r: &mut Recorder, name: usize, desc: *const u8) -> Result<(),
             read.sort_by_key(|t| t.id);
             read.dedup_by_key(|t| t.id);
             read.iter().for_each(|t| turn(list, &t.resource, Is::Home, Is::Read));
-            let [a, b, c, d, e, f] = textures.map(|t| t.map(|t| &t.resource));
+            let [mut a, b, mut c, d, e, f] = textures.map(|t| t.map(|t| &t.resource));
+            let format = |t: &super::textures::Tex| windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT(t.view_format(0, false, 0).unwrap_or(t.format) as i32);
+            let clean = fsr::clean::record(&renderer.device, list, (&color.resource, format(&color)), (&vectors.resource, format(&vectors)));
+            if let Some([light, moves]) = &clean {
+                (a, c) = (Some(light), Some(moves));
+            }
             // SAFETY: the engine's description; an open list of ours, which keeps the textures.
             done = unsafe { context.record(list, desc, [a, b, c, d, e, f, Some(&out.resource)], sharpen::strength()) };
             read.iter().for_each(|t| turn(list, &t.resource, Is::Read, Is::Home));
             turn(list, &out.resource, Is::Written, Is::Home);
+            if let Some(clean) = &clean {
+                fsr::clean::home(list, clean);
+            }
             if done.is_ok() {
                 inputs = super::generate::copied(list, &depth, &vectors, said);
             }

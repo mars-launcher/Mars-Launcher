@@ -395,6 +395,19 @@ impl super::Renderer {
     }
 }
 
+/// Whether the picture's depth is also looked for among the textures a program takes by their numbers: on AMD's and Intel's cards, whose packs have
+/// the program that resolves the light in its form without registers (`suspect_pack`'s `Ours::has_registers`: NVIDIA's alone have the other). Without
+/// the depth the light of surfaces stays the engine's there and its probes' rays get no answer. `SUSPECT_NATIVE_AMD_DEPTH=0`: it is not.
+fn by_number() -> bool {
+    static SAID: OnceLock<Option<String>> = OnceLock::new();
+    let said = SAID.get_or_init(|| std::env::var("SUSPECT_NATIVE_AMD_DEPTH").ok());
+    looks_by_number(crate::render::card::radeon().is_some(), crate::render::card::is_intel(), said.as_deref())
+}
+
+pub(super) fn looks_by_number(amd: bool, intel: bool, said: Option<&str>) -> bool {
+    (amd || intel) && said.is_none_or(|v| v.trim() != "0")
+}
+
 impl Recorder {
     /// What the program of the last draw or dispatch does that something of ours follows, while nothing is built for rays.
     #[inline]
@@ -429,15 +442,17 @@ impl Recorder {
         Some(Seen { slot, object, tex: self.r.textures.get(object)?, words })
     }
 
-    /// The first texture a program reads (two dimensions, no whole numbers) that `fits`.
+    /// The first texture a program reads (two dimensions, no whole numbers) that `fits`; else the first that does of what it takes from the heap by
+    /// its number alone. Programs of ours without a form with registers take all their textures so, and only `fits` tells what those are.
     ///
     /// # Safety
     /// As [`Self::seen`].
     unsafe fn read_by(&mut self, n: usize, roots: &Roots, plan: &Plan, fits: impl Fn(&Seen) -> bool) -> Option<Seen> {
         const FLAT: u8 = 2;
         let views = plan.stages.iter().flat_map(|s| &s.srvs).flat_map(|run| &run.views).filter(|(_, v)| v.shape == FLAT).map(|(_, v)| (v.slot, v.entry));
-        // (Some programs have nothing bound and find it all by the words of the tables. What shape they take it for is not said: `fits` has to see it.)
-        for place in views.chain(plan.slot_entries.iter().copied()) {
+        // (Not on NVIDIA's cards: the programs there have their textures at registers.)
+        let numbers = if by_number() { &plan.slot_entries[..] } else { &[] };
+        for place in views.chain(numbers.iter().copied()) {
             // SAFETY: the caller's.
             if let Some(seen) = unsafe { self.seen(n, roots, place) }.filter(&fits) {
                 return Some(seen);

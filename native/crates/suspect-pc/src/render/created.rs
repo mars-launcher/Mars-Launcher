@@ -292,6 +292,7 @@ pub(crate) fn pipeline(record: &[u8]) -> Result<Pipeline, String> {
         }
     }
     p.graphics = p.compute.is_none().then_some(g);
+    super::spared::seen_to(&mut p);
     Ok(p)
 }
 

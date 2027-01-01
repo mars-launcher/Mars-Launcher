@@ -2,7 +2,7 @@
 use suspect_game::settings::Light;
 
 use super::super::super::records;
-use super::super::estimate::{ROLES, Role, Wanted, set};
+use super::super::estimate::{ROLES, Role, Wanted, looks_by_number, set};
 use super::*;
 
 const SCENE: u8 = 0;
@@ -432,4 +432,13 @@ fn what_rays_would_find_is_estimated() {
     let now = room.d.gpu.read_buffer(&cells, at, 4);
     let now = f32::from_le_bytes(now.try_into().unwrap());
     assert!(now < bright && now > 0.9 * bright, "{now} a frame after {bright}");
+}
+
+/// The packs of all cards but NVIDIA's have the program without registers.
+#[test]
+fn the_depth_is_looked_for_by_its_number_on_amds_and_intels_cards() {
+    for (amd, intel) in [(true, false), (false, true)] {
+        assert_eq!([None, Some("1"), Some(" 0 ")].map(|said| looks_by_number(amd, intel, said)), [true, true, false]);
+    }
+    assert!(!looks_by_number(false, false, None) && !looks_by_number(false, false, Some("1")));
 }

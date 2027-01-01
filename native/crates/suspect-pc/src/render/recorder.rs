@@ -40,6 +40,7 @@ use super::rr;
 use super::records::{Says, Words};
 use super::resources::{self, Name, What};
 use super::slow;
+use super::spared;
 use super::space::{Space, Wants};
 use super::targets::Targets;
 use super::textures::{Shape, Tex, Textures};
@@ -1191,6 +1192,7 @@ impl Recorder {
                 self.write_down(Pipe::Graphics, "LEFT OUT (arguments)", None, None, None);
                 return;
             }
+            let mesh = self.program.as_ref().and_then(|(_, p)| p.mesh());
             if waits_for_windows(self.hashes()[2], work) {
                 self.tracker.memory();
             }
@@ -1210,6 +1212,8 @@ impl Recorder {
                 _ => false,
             });
             self.shade(&list, !exact);
+            // SAFETY: an open list of ours, which keeps the pipeline.
+            unsafe { spared::before_the_draw(&list, mesh) };
             let counted = if listing::on() { listing::count(&list) } else { None };
             let mut drawn = true;
             let began = slow::begins();

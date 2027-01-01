@@ -19,6 +19,8 @@ use super::generate::{self, Generator};
 mod files;
 #[path = "fsr_generated.rs"]
 pub(super) mod generated;
+#[path = "fsr_clean.rs"]
+pub(super) mod clean;
 
 const LIBRARY: &str = "amd_fidelityfx_loader_dx12.dll";
 const UPSCALER: &str = "amd_fidelityfx_upscaler_dx12.dll";
