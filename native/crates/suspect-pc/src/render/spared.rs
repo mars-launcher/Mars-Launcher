@@ -96,11 +96,6 @@ thread_local! {
     static DRAWN: Cell<u32> = const { Cell::new(0) };
 }
 
-/// Whether [`before_the_draw`] would put a barrier into the list.
-pub(super) fn waits(mesh: Option<u64>) -> bool {
-    mesh.is_some_and(|m| spared().waits(m, DRAWN.get()))
-}
-
 /// Right before a draw with the mesh program `mesh`: what comes behind waits for the shaders of the draws before it, if it is one that has to. No
 /// texture changes its layout. (Unordered access on both sides: a write behind a write, which waits whatever a driver makes of reads, and no target's
 /// access, whose caches would be written back each time.)

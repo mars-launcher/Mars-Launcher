@@ -1212,8 +1212,7 @@ impl Recorder {
                 _ => false,
             });
             self.shade(&list, !exact);
-            // SAFETY: an open list of ours, which keeps the pipeline.
-            unsafe { spared::before_the_draw(&list, mesh) };
+            spared::before_the_draw(&list, mesh);
             let counted = if listing::on() { listing::count(&list) } else { None };
             let mut drawn = true;
             let began = slow::begins();
