@@ -73,6 +73,7 @@ A PR that adds, moves or removes a crate, app, tool, top-level doc or `docs/` pa
 - `docs/kept-shaders.md`: which kept shaders an update makes again. Topics: shader pack, `shader-prints`, `CONVERTER`, `programs.txt`, preload mark.
 - `docs/achievements.md`: achievements. Topics: unlocks, progress, pause menu.
 - `docs/f1-benchmark.md`: the F1 settings benchmark. Topics: settings advisor, tuning, settings profiles.
+- `docs/polaris-vulkan-8gb.md`: Polaris on Vulkan, the AMD shader cache guard, the 8 GB profile, measurement arms. Topics: RX 400/500, VKD3D-Proton 3.2, DXVK 3.2.1, quirks, cache guard, 8 GB profile.
 - `docs/dstorage-submit-benchmark.md`: a DirectStorage benchmark. Topics: pending commands, capacity.
 - `docs/offline-store.md`: the Offline Store for players. Topics: Store, unlocks.
 - `docs/offline-store-api.md`: the Offline Store for developers. Topics: catalogue, commerce bindings, ownership.
