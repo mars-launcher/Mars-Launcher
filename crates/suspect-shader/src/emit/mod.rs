@@ -102,6 +102,8 @@ mod bitcode;
 /// Typed buffer accesses run on the host GPU (normalized codes, d16 data).
 #[cfg(test)]
 mod buffer_tests;
+#[cfg(test)]
+mod polaris_tests;
 pub(crate) mod by_hash;
 pub use by_hash::{code_key, rules_for};
 pub mod sites;
@@ -112,6 +114,7 @@ pub mod handed;
 pub mod host;
 mod lower;
 mod made;
+mod mesh_emu;
 mod meshexact;
 mod own_bits;
 mod postfx;
@@ -128,10 +131,12 @@ use crate::{ShaderError, io, ir, resource, structure};
 
 pub use postfx::{Strips, postfx_asked, postfx_key, postfx_strip_flags, postfx_strips_for, with_postfx_strips};
 pub use sampler::StaticSampler;
-pub use lower::{with_idle_lds_reads, with_own_turns, with_rooted, with_tables, with_unknown_rows,
-    host_amd, host_float_bits, host_nvidia, host_ray_queries, host_uses_wave32, set_host_amd, set_host_max_wave,
-    set_host_nvidia, set_host_ray_queries,
+pub use lower::{with_idle_lds_reads, with_own_turns, with_mesh_emulation, with_rooted, with_tables, with_unknown_rows,
+    host_amd, host_barycentrics, host_float_bits, host_min_wave, host_nvidia, host_ray_queries, host_uses_wave32,
+    host_wave64_only, mesh_emulation, set_host_amd, set_host_barycentrics, set_host_max_wave, set_host_min_wave,
+    set_host_nvidia, set_host_ray_queries, set_mesh_emulation,
 };
+pub use mesh_emu::{BARYCENTRICS_SEMANTIC, INDIRECT_SLOT_MAP_FLAG, MESH_EMU_SRV, MESH_EMU_UAV, MeshEmu, MeshOutput, SLOT_MAP_BYTES};
 pub use lower::raw_rays::{has_raw_rays, with_raw_rays};
 pub use lower::reflection_color::raw_reflection_for;
 pub use rect::rect_list_gs;
@@ -867,6 +872,44 @@ pub struct UserData {
     pub root: RootType,
     /// Dword within the parameter.
     pub dword: u32,
+}
+
+/// The programs of an emulated mesh pipeline: the console mesh program as a
+/// compute program, the vertex program that draws its pool, and the layout of
+/// the pool.
+pub struct MeshEmuShaders {
+    pub compute: HostShader,
+    pub vertex: HostShader,
+    pub emu: mesh_emu::MeshEmu,
+}
+
+/// Translates a console mesh program to the emulated mesh path
+/// ([`mesh_emu`]): a compute program that writes the mesh program's vertices,
+/// primitives and packed indices into a raw buffer, and a vertex program that
+/// draws that buffer as ordinary triangles. The compute program is of stage
+/// [`HwStage::Cs`] whatever stage the console program has. Any other program
+/// is refused.
+pub fn translate_mesh_emu(container: &[u8]) -> Result<MeshEmuShaders, ShaderError> {
+    let _zone = suspect_tracy::zone!("shader: translate mesh emu");
+    mesh_emu::take_last();
+    let mut compute = lower::with_mesh_emulation(|| translate(container))?;
+    let emu = mesh_emu::take_last().ok_or(ShaderError::Unsupported {
+        offset: 0,
+        what: "a program that is not a mesh program",
+    })?;
+    let vertex = mesh_emu::unpack_vertex_shader(&emu)?;
+    compute.stage = HwStage::Cs;
+    Ok(MeshEmuShaders { compute, vertex, emu })
+}
+
+/// Whether a program's container declares emulated barycentrics
+/// ([`mesh_emu::BARYCENTRICS_SEMANTIC`]) among its inputs: a pixel program
+/// that needs the stage before it to write them (the emulated mesh unpack
+/// vertex program does).
+pub fn needs_emulated_barycentrics(container: &[u8]) -> bool {
+    let Ok(c) = Container::parse(container) else { return false };
+    let Some(part) = c.part(FourCC::ISG1) else { return false };
+    signature(part.data).is_ok_and(|els| els.iter().any(|e| e.name == mesh_emu::BARYCENTRICS_SEMANTIC))
 }
 
 /// Translates the vertex, pixel, compute or mesh program of a console
@@ -1708,6 +1751,7 @@ fn emit_program(
     };
     let l = lower::with_idle_lds_reads(by_hash::idle_lds_reads(c), || lower::lower_container(&parts, c.digest))?;
     let wave_size = l.wave_size;
+    mesh_emu::set_last(l.mesh_emu);
     let shader = HostShader {
         stage: native.stage,
         dxil: l.dxil,
