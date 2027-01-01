@@ -21,6 +21,7 @@ mod label;
 mod making;
 mod optiscaler;
 mod parts;
+mod preflight;
 mod prepare;
 mod programs;
 pub(crate) mod rage;
@@ -139,14 +140,36 @@ fn native(game: &Path, console: Option<crate::Console>, beside: &Path, folder: &
     let mut chosen = compat::Chosen::read(kept);
     let rage = rage::told(kept);
     println!("native         Rage Mode: {}", rage.as_deref().unwrap_or("off"));
+    let polaris = driver_cache::polaris();
+    let vulkan_dir = compat::shaders(&config.cache_dir);
+    let start_env: Vec<(&'static str, std::ffi::OsString)> = {
+        let mut all = chosen.environment(folder, &vulkan_dir);
+        if chosen.mode == compat::Mode::Vulkan && polaris {
+            all.extend(compat::for_polaris(|name| std::env::var_os(name).is_some(), &vulkan_dir.join(compat::QUIRKS)));
+        }
+        all
+    };
     if !runs(&program) {
         std::fs::create_dir_all(folder)?;
+        preflight::report(&config.cache_dir, chosen.mode, polaris);
+        // (When the Vulkan mode cannot work here, the start goes on with Direct3D 12 instead of refusing.)
         let mut card = String::new();
-        let fell = compat::or_native(&mut chosen, &home, || compat::vulkan::ask().map(|found| card = found));
+        let fell = compat::or_native(&mut chosen, &home, || compat::vulkan::ask_with(compat::vulkan::mesh_emulation_active()).map(|found| card = found));
         match fell {
             Some(why) => println!("native         the Vulkan renderer does not work on this PC ({why}): playing with Direct3D 12"),
             None if chosen.mode == compat::Mode::Vulkan => println!("native         Vulkan mode: {card}"),
             None => {}
+        }
+        if chosen.mode == compat::Mode::Vulkan {
+            let extensions = std::env::var("VKD3D_DISABLE_EXTENSIONS")
+                .ok()
+                .or_else(|| start_env.iter().find(|(name, _)| *name == "VKD3D_DISABLE_EXTENSIONS").map(|(_, value)| value.to_string_lossy().into_owned()))
+                .unwrap_or_default();
+            if let Some(removed) = driver_cache::note_extensions(&vulkan_dir, &extensions)
+                && removed > 0
+            {
+                println!("native         VKD3D shader cache: {} MB removed in {} (the disabled extensions changed)", removed >> 20, vulkan_dir.display());
+            }
         }
         optiscaler::folders(&home);
         optiscaler::remove(folder)?;
@@ -154,7 +177,7 @@ fn native(game: &Path, console: Option<crate::Console>, beside: &Path, folder: &
         if kept("optiscaler").as_deref() == Some("1") && chosen.mode != compat::Mode::Warp {
             optiscaler::start(folder, &home, crate::title::settings_file(game).as_deref(), kept("optifg").as_deref(), chosen.mode == compat::Mode::Vulkan);
         }
-        driver_cache::before_start(driver_cache::polaris());
+        driver_cache::before_start(polaris);
     }
     let cvv = cvv && chosen.mode == compat::Mode::Native;
     let card = card::ask(cvv, chosen.mode, folder)?;
@@ -228,8 +251,7 @@ fn native(game: &Path, console: Option<crate::Console>, beside: &Path, folder: &
         run.current_dir(folder)
             .env("SUSPECT_NATIVE_GAME_DIR", game.parent().context("the game's folder")?)
             .envs(folders([&config.data_dir, &config.cache_dir], suspect_core::folders::outside))
-            .envs(chosen.environment(folder, &compat::shaders(&config.cache_dir)))
-            .envs(if chosen.mode == compat::Mode::Vulkan && driver_cache::polaris() { compat::for_polaris(|name| std::env::var_os(name).is_some()) } else { Vec::new() });
+            .envs(start_env.iter().map(|(name, value)| (*name, value.clone())));
         // (A start the game itself asked for has the last one's, which may have been turned off since.)
         match &rage {
             Some(how) => run.env(rage::VARIABLE, how),
@@ -289,6 +311,9 @@ fn native(game: &Path, console: Option<crate::Console>, beside: &Path, folder: &
     }
     let mut run = Command::new(&program);
     around(&mut run)?;
+    if chosen.mode == compat::Mode::Vulkan {
+        println!("native         Vulkan environment: {}", compat::environment_line(&start_env, std::env::vars_os()));
+    }
     if later.is_some() && std::env::var_os("SUSPECT_NATIVE_PC_RENDER_PREPARE").is_none() {
         // (It would open the same window once more. The game's log says why, and a start the menu asks for to have them made does not heed it.)
         let why = if skipped.is_empty() { "what needs no list was made" } else { &skipped };
@@ -495,8 +520,9 @@ pub(crate) fn helper() -> Option<i32> {
             println!("{}", card::look(mode, native));
             Ok(0)
         }
-        ("native-vulkan", []) => {
-            println!("{}", compat::vulkan::look());
+        ("native-vulkan", args) => {
+            let emulate = args.iter().any(|arg| arg.to_str() == Some("emulate-mesh"));
+            println!("{}", compat::vulkan::look(emulate));
             Ok(0)
         }
         ("native-make", [game, folder, build]) => making::all(game, folder, &build.to_string_lossy(), &making::STEPS).map(|()| 0),
