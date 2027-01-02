@@ -98,20 +98,59 @@ impl Chosen {
     }
 }
 
-/// What VKD3D-Proton is told besides on an RX 400 or 500 card: no ray tracing, errors in its log, and three Vulkan extensions left alone that a
-/// research note names as trouble on such cards (the layer does not require them; leaving them out may cost speed). None of this is tried on such a
-/// card. `set`: what the player says already, which stays.
+/// The file VKD3D-Proton is pointed at for its shader quirks on an RX 400 or 500 card, in the Vulkan mode's cache folder.
+pub(crate) const QUIRKS: &str = "vkd3d-polaris-quirks.txt";
+
+/// What goes into that file. VKD3D-Proton 3.2 reads `VKD3D_SHADER_QUIRKS` as a *path* (a 128-byte buffer in
+/// `vkd3d_shader_init_quirk_table`, `libs/vkd3d-shader/vkd3d_shader_main.c`), one `<lo> <hi> <name>` line each, not as a list in the variable itself.
+/// `CLAMP_WAVE_SIZE_TO_THREAD_GROUP32` is the wave32-in-a-32-thread-group clamp for 64-lane AMD cards (vkd3d #3561).
+pub(crate) fn polaris_quirks() -> &'static str {
+    "0000000000000000 ffffffffffffffff CLAMP_WAVE_SIZE_TO_THREAD_GROUP32\n"
+}
+
+/// What VKD3D-Proton is told besides on an RX 400 or 500 card: no ray tracing, errors in its log, three Vulkan extensions left alone that a
+/// research note names as trouble on such cards (the layer does not require them; leaving them out may cost speed), and the shader quirks file.
+/// None of this is tried on such a card. `set`: what the player says already, which stays.
 ///
-/// Not here: `VKD3D_FEATURE_LEVEL`. In the layer's source (`d3d12_device_caps_override`) it only raises what the card is said to do.
-pub(crate) fn for_polaris(set: impl Fn(&str) -> bool) -> Vec<(&'static str, &'static str)> {
-    [
+/// Checked against the pinned vkd3d-proton 3.2 source: `VKD3D_CONFIG` (`nodxr` in `config_flag_decl.h`), `VKD3D_DEBUG` (`err` in
+/// `libs/vkd3d-common/debug.c`), `VKD3D_DISABLE_EXTENSIONS` (`libs/vkd3d/device.c:205`) and `VKD3D_SHADER_QUIRKS` (a path under 128 bytes; left out
+/// when the path is longer or not ASCII).
+///
+/// Not here, because the pinned 3.2 does not read them: `VKD3D_SHADER_CACHE_PSO_BLOB`, `VKD3D_DGC_EMULATE_MAX_COMMANDS`,
+/// `VKD3D_DGC_MULTI_DRAW_BLOCKS`. `VKD3D_FEATURE_LEVEL` exists (`device.c:10089`) but only raises what the card is said to do
+/// (`d3d12_device_caps_override`), and `VKD3D_SHADER_MODEL` would forge a shader model; neither is set. `VK_EXT_descriptor_buffer` is left for a
+/// separate trial because disabling it invalidates the pipeline cache (slow first launch).
+pub(crate) fn for_polaris(set: impl Fn(&str) -> bool, quirks: &Path) -> Vec<(&'static str, OsString)> {
+    let mut all: Vec<(&'static str, OsString)> = [
         ("VKD3D_CONFIG", "nodxr"),
         ("VKD3D_DEBUG", "err"),
         ("VKD3D_DISABLE_EXTENSIONS", "VK_EXT_mutable_descriptor_type,VK_VALVE_mutable_descriptor_type,VK_EXT_shader_module_identifier"),
     ]
     .into_iter()
     .filter(|(name, _)| !set(name))
-    .collect()
+    .map(|(name, value)| (name, OsString::from(value)))
+    .collect();
+    let path = quirks.to_string_lossy();
+    if !set("VKD3D_SHADER_QUIRKS") && path.is_ascii() && path.len() < 128 {
+        all.push(("VKD3D_SHADER_QUIRKS", quirks.as_os_str().to_owned()));
+    }
+    all
+}
+
+/// The VKD3D_ and DXVK_ environment a start has, for the log: what the environment holds, overlaid with what this start adds. Sorted by name.
+pub(crate) fn environment_line(ours: &[(&'static str, OsString)], inherited: impl Iterator<Item = (OsString, OsString)>) -> String {
+    let mut all = std::collections::BTreeMap::new();
+    for (name, value) in inherited {
+        let name = name.to_string_lossy().into_owned();
+        let upper = name.to_ascii_uppercase();
+        if upper.starts_with("VKD3D_") || upper.starts_with("DXVK_") {
+            all.insert(upper, value.to_string_lossy().into_owned());
+        }
+    }
+    for (name, value) in ours {
+        all.insert(name.to_string(), value.to_string_lossy().into_owned());
+    }
+    all.into_iter().map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>().join(", ")
 }
 
 /// Where a mode's libraries are kept once they were downloaded (or put there by hand). `home`: Mars' own folder.
@@ -160,7 +199,9 @@ pub(crate) fn prepare(native: &Path, home: &Path, cache: &Path, chosen: &Chosen)
     }
     if mode == Mode::Vulkan {
         files.push((CONFIG, chosen.config().into_bytes()));
-        std::fs::create_dir_all(shaders(cache)).context("making the folder of Vulkan's shaders")?;
+        let folder = shaders(cache);
+        std::fs::create_dir_all(&folder).context("making the folder of Vulkan's shaders")?;
+        super::put(&folder.join(QUIRKS), polaris_quirks().as_bytes()).context("writing VKD3D-Proton's shader quirks")?;
     }
     // The note first: whatever ends this half way, the next start knows what was ours by it.
     let note: String = files.iter().map(|(name, bytes)| format!("{name} {}\n", blake3::hash(bytes).to_hex())).collect();
@@ -282,6 +323,7 @@ mod tests {
             place.start(Mode::Vulkan).unwrap();
             assert_eq!(place.has(), vulkan);
             assert!(place.says(CONFIG).contains("\ndxgi.customVendorId = ffff\n") && place.0.path().join("cache/vulkan").is_dir());
+            assert_eq!(std::fs::read_to_string(place.0.path().join("cache/vulkan").join(QUIRKS)).unwrap(), polaris_quirks());
             place.start(Mode::Warp).unwrap();
             assert_eq!(place.has(), ["Mars.exe", "d3d10warp.dll", NOTE]);
             // (Twice the same.)
@@ -342,8 +384,33 @@ mod tests {
 
     #[test]
     fn what_the_player_says_of_vkd3d_stays() {
-        assert_eq!(for_polaris(|_| false).len(), 3);
-        assert!(for_polaris(|name| name == "VKD3D_CONFIG").iter().all(|(name, _)| *name != "VKD3D_CONFIG"));
+        let quirks = Path::new(r"C:\cache\vulkan\vkd3d-polaris-quirks.txt");
+        let all = for_polaris(|_| false, quirks);
+        assert_eq!(all.iter().map(|(name, _)| *name).collect::<Vec<_>>(), ["VKD3D_CONFIG", "VKD3D_DEBUG", "VKD3D_DISABLE_EXTENSIONS", "VKD3D_SHADER_QUIRKS"]);
+        assert_eq!(all.iter().find(|(name, _)| *name == "VKD3D_CONFIG").unwrap().1, "nodxr");
+        assert_eq!(all.iter().find(|(name, _)| *name == "VKD3D_SHADER_QUIRKS").unwrap().1, quirks.as_os_str());
+        let kept = for_polaris(|name| name == "VKD3D_CONFIG" || name == "VKD3D_SHADER_QUIRKS", quirks);
+        assert!(kept.iter().all(|(name, _)| *name != "VKD3D_CONFIG" && *name != "VKD3D_SHADER_QUIRKS"));
+        // (vkd3d-proton's buffer for the path is 128 bytes; a longer one, or one that is not ASCII, is not set.)
+        let long = PathBuf::from(format!("C:\\{}\\quirks.txt", "a".repeat(140)));
+        assert!(for_polaris(|_| false, &long).iter().all(|(name, _)| *name != "VKD3D_SHADER_QUIRKS"));
+        assert!(for_polaris(|_| false, Path::new("C:\\caché\\quirks.txt")).iter().all(|(name, _)| *name != "VKD3D_SHADER_QUIRKS"));
+        // None of the keys vkd3d-proton 3.2 does not read is invented.
+        for absent in ["VKD3D_SHADER_CACHE_PSO_BLOB", "VKD3D_DGC_EMULATE_MAX_COMMANDS", "VKD3D_DGC_MULTI_DRAW_BLOCKS", "VKD3D_FEATURE_LEVEL", "VKD3D_SHADER_MODEL"] {
+            assert!(all.iter().all(|(name, _)| *name != absent), "{absent}");
+        }
+    }
+
+    #[test]
+    fn the_log_names_the_vkd3d_and_dxvk_environment() {
+        let inherited = [
+            (OsString::from("VKD3D_CONFIG"), OsString::from("player")),
+            (OsString::from("DXVK_HUD"), OsString::from("fps")),
+            (OsString::from("PATH"), OsString::from("C:\\Windows")),
+        ];
+        let ours = [("VKD3D_CONFIG", OsString::from("nodxr")), ("VKD3D_DEBUG", OsString::from("err"))];
+        assert_eq!(environment_line(&ours, inherited.into_iter()), "DXVK_HUD=fps, VKD3D_CONFIG=nodxr, VKD3D_DEBUG=err");
+        assert_eq!(environment_line(&[], [(OsString::from("VKD3D_DEBUG"), OsString::from("info"))].into_iter()), "VKD3D_DEBUG=info");
     }
 
     #[test]

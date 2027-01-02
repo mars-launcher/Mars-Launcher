@@ -12,6 +12,8 @@ use super::{Mode, store};
 
 struct Package {
     name: &'static str,
+    /// For the preflight report: what the pinned package is, in words.
+    version: &'static str,
     url: &'static str,
     /// SHA-256 or SHA-512, by its length.
     hash: &'static str,
@@ -25,6 +27,7 @@ struct Package {
 const VULKAN: [Package; 2] = [
     Package {
         name: "vkd3d-proton-3.2.tar.zst",
+        version: "VKD3D-Proton 3.2",
         url: "https://github.com/HansKristian-Work/vkd3d-proton/releases/download/v3.2/vkd3d-proton-3.2.tar.zst",
         hash: "48c7bec7ce0846d045d97998a66a9d1a34bc7643ef6dae75a3cb81e810d08d9b",
         bytes: 5_739_576,
@@ -33,6 +36,7 @@ const VULKAN: [Package; 2] = [
     },
     Package {
         name: "dxvk-3.2.1.tar.gz",
+        version: "DXVK 3.2.1",
         url: "https://github.com/doitsujin/dxvk/releases/download/v3.2.1/dxvk-3.2.1.tar.gz",
         hash: "18798917339c189a6b310f7f72a52fb85bbffc3b2c947b7934b5d271e522405c",
         bytes: 18_671_440,
@@ -42,6 +46,7 @@ const VULKAN: [Package; 2] = [
 ];
 const WARP: [Package; 1] = [Package {
     name: "microsoft.direct3d.warp.1.0.23.nupkg.zip",
+    version: "WARP 1.0.23",
     url: "https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.warp/1.0.23/microsoft.direct3d.warp.1.0.23.nupkg",
     hash: "ccafb567326670dabbd0e9108843bde3fd7457d85c35f808f9630adc2fa62a427b385045b6f624bea1d84653be5a1fe5f9303d431abe26cfdff547c8cef00cd6",
     bytes: 15_639_213,
@@ -63,6 +68,11 @@ fn packages(mode: Mode) -> &'static [Package] {
 /// How many bytes [`fetch`] loads.
 pub(crate) fn bytes(mode: Mode) -> u64 {
     packages(mode).iter().map(|p| p.bytes).sum()
+}
+
+/// The pinned versions a mode uses, for the preflight report (e.g. `VKD3D-Proton 3.2 + DXVK 3.2.1`).
+pub(crate) fn versions(mode: Mode) -> String {
+    packages(mode).iter().map(|p| p.version).collect::<Vec<_>>().join(" + ")
 }
 
 /// Downloads the mode's libraries into their [`store`]: all of them or none.
@@ -136,6 +146,8 @@ mod tests {
             assert_eq!(all, mode.libraries());
             assert!(packages(mode).iter().all(|p| p.url.starts_with("https://") && [64, 128].contains(&p.hash.len())));
         }
+        assert_eq!(versions(Mode::Vulkan), "VKD3D-Proton 3.2 + DXVK 3.2.1");
+        assert_eq!((versions(Mode::Warp), versions(Mode::Native)), ("WARP 1.0.23".to_owned(), String::new()));
     }
 
     #[test]
