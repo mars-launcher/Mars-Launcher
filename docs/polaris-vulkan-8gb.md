@@ -104,7 +104,7 @@ Set `SUSPECT_NATIVE_CARD_BUDGET_MB=7168`, `SUSPECT_NATIVE_RRB=1`, `SUSPECT_NATIV
 
 ## Tests
 
-Run on 2027-01-01 on the development PC (RX 6900 XT, 16 GB RAM), not on a Polaris card and not in the game.
+Run on 2027-01-01 on the development PC (RX 6900 XT, 16 GB RAM), not on a Polaris card and not in the game. After the branch was rebased onto `main` (`8495a65`, the December 31 tag), the launcher check and tests, and the native check, were run again (215 launcher tests now; main adds nine).
 
 | What | Command | Result |
 |---|---|---|
